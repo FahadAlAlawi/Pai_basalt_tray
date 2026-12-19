@@ -73,6 +73,7 @@ public sealed class TrayApp
         Http = CreateHttp();
         Config = BasaltConfig.Load(Settings.ConfigFile);
         ConfigError = Config.LoadError;
+        EnsureServerFiles();
 
         Server = new ServerController(Settings, _ui, () => Config);
         Server.Changed += () => UpdateTray();
@@ -553,8 +554,30 @@ public sealed class TrayApp
     {
         Config = BasaltConfig.Load(Settings.ConfigFile);
         ConfigError = Config.LoadError;
+        EnsureServerFiles();
         ConfigChanged?.Invoke();
         UpdateTray();
+    }
+
+    /// <summary>
+    /// В архиве Basalt-RTX40 нет basalt_config.json и basalt-key.txt — создаём их при первом запуске
+    /// с установленным сервером (пустой v2-конфиг и новый API-ключ), чтобы «Запуск» и «Настройки» работали сразу.
+    /// </summary>
+    private void EnsureServerFiles()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(Settings.ServerDir) || !File.Exists(Settings.ExePath)) return;
+            if (!File.Exists(Settings.ConfigFile) && string.IsNullOrEmpty(Config.LoadError))
+                Config.Save();
+            if (!File.Exists(Settings.KeyFile))
+            {
+                var dir = Path.GetDirectoryName(Settings.KeyFile);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(Settings.KeyFile, ServerController.NewApiKey() + "\n");
+            }
+        }
+        catch { /* не критично: сервер сам сообщит об ошибке, если файлы создать не удалось */ }
     }
 
     public void NotifyConfigChanged()

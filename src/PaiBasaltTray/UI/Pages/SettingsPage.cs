@@ -176,7 +176,7 @@ public sealed class SettingsPage : PageBase
         });
         var btnGenKey = Ui.Btn(L.T("set.srv.generate"), "btn", () =>
         {
-            _inKey.Text = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            _inKey.Text = ServerController.NewApiKey();
             _keyHidden = false;
             _inKey.PasswordChar = '\0';
             _btnShowKey.Content = L.T("set.srv.hide");
@@ -372,7 +372,9 @@ public sealed class SettingsPage : PageBase
             var configPath = App.Settings.ConfigFile;
             try
             {
-                if (File.Exists(App.Settings.ExePath))
+                // без моделей Basalt CLI всегда отклоняет конфиг («models must be a list of at least one»),
+                // поэтому проверяем только когда есть что проверять — порт/движок можно сохранить и до добавления модели
+                if (File.Exists(App.Settings.ExePath) && cfg.Models.Count > 0)
                 {
                     var cfgDir = Path.GetDirectoryName(configPath);
                     var tmp = Path.Combine(string.IsNullOrEmpty(cfgDir) ? App.Settings.ServerDir : cfgDir, ".pai-basalt-tray-check.json");

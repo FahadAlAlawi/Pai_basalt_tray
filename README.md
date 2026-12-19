@@ -42,6 +42,8 @@ Built with **.NET 10 + Avalonia UI**. One code base, native Windows and Linux bu
    driver; Python 3.12+ is required by the server (the wizard flags missing or older versions such as 3.11 and shows a
    download link). FFmpeg libraries (video input) can be fetched automatically — even before Basalt-RTX40 is installed —
    and are copied into the server's `bin` folder. The models folder can be created or picked right in the wizard.
+   Afterwards add at least one model on the Models page — Basalt-RTX40 cannot start with an empty models list. An
+   NVIDIA RTX 40-series GPU is required; other NVIDIA cards are flagged with a warning in the wizard.
 
 A portable `PaiBasaltTray.exe` (single self-contained file) is attached to each release as well.
 
@@ -90,6 +92,11 @@ Basalt-RTX40 Linux release from GitHub.
 - **Server lifecycle** — the tray starts `bin/basalt(.exe) serve --config … --api-key-file …` without a console window
   and captures its output into the log file. Stopping uses `POST /shutdown` (the engine releases VRAM/RAM cleanly),
   falling back to killing the process tree. Crashes are detected and can be restarted automatically.
+- **First run with an installed server** — the Basalt release archive ships no config, so the tray creates
+  `basalt_config.json` (a version 2 config with an empty `models` list) and `basalt-key.txt` (a random API key) in the
+  server folder if they are missing. Basalt-RTX40 refuses to start with an empty `models` list, so add at least one
+  model on the Models page before pressing Start: without a model the tray says so explicitly instead of failing with
+  a missing-config error, and settings (port, host, engine) can still be saved before the first model is added.
 - **Control API** — everything else goes through the Basalt HTTP API on `127.0.0.1:<port>`:
   `/health`, `/v1/models`, `/status`, `/v1/load`, `/v1/unload`, `/sleep`, `/wake`, `/pause`, `/shutdown`.
 - **Releases** — the updater and the setup wizard download the asset matching the platform

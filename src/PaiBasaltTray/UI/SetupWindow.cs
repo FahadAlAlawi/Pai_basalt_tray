@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using AEllipse = Avalonia.Controls.Shapes.Ellipse;
@@ -294,8 +295,9 @@ public sealed class SetupWindow : Window
 
             // --- GPU ---
             var gpuName = await GetGpuNameAsync();
-            if (gpuName != null) _rowGpu.SetOk(L.T("check.gpuOk", gpuName));
-            else _rowGpu.SetProblem(L.T("check.gpuMissing"), warning: true);
+            if (gpuName == null) _rowGpu.SetProblem(L.T("check.gpuMissing"), warning: true);
+            else if (IsRtx40Gpu(gpuName)) _rowGpu.SetOk(L.T("check.gpuOk", gpuName));
+            else _rowGpu.SetProblem(L.T("check.gpuNot40", gpuName), warning: true);
 
             // --- Python (Basalt-RTX40 требует 3.12+) ---
             var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
@@ -340,6 +342,9 @@ public sealed class SetupWindow : Window
             _checking = false;
         }
     }
+
+    /// <summary>Basalt-RTX40 рассчитан на RTX 40-серию (Ada, sm_89): RTX 4060…4090, RTX 4000 Ada и т.п.</summary>
+    private static bool IsRtx40Gpu(string name) => Regex.IsMatch(name, @"\bRTX\s*40\d\d\b", RegexOptions.IgnoreCase);
 
     private static bool IsPython312Plus(string ver)
     {

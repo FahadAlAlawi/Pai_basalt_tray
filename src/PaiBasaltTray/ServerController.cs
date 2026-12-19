@@ -93,6 +93,9 @@ public sealed class ServerController
         _config = config;
     }
 
+    /// <summary>Новый случайный API-ключ (64 hex-символа).</summary>
+    public static string NewApiKey() => Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+
     public string? ReadKey()
     {
         try
@@ -172,13 +175,16 @@ public sealed class ServerController
             return (false, L.T("srv.err.noExe", exe));
         if (!File.Exists(cfg))
             return (false, L.T("srv.err.noConfig", cfg));
+        // Basalt-RTX40 отказывается стартовать с пустым списком моделей — говорим об этом прямо
+        if (_config().Models.Count == 0)
+            return (false, L.T("srv.err.noModels"));
 
         if (!File.Exists(key))
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(key)!);
-                File.WriteAllText(key, Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N") + "\n");
+                File.WriteAllText(key, NewApiKey() + "\n");
                 _keyCache = null;
             }
             catch (Exception ex)
