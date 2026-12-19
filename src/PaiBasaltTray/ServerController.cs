@@ -179,6 +179,15 @@ public sealed class ServerController
         if (_config().Models.Count == 0)
             return (false, L.T("srv.err.noModels"));
 
+        // Python-пакеты сервера (.venv или системный Python 3.12+): без них сервер упадёт при загрузке модели
+        try
+        {
+            var deps = await PythonEnv.CheckAsync(_settings.ServerDir, _settings.EffectivePythonDir());
+            if (!deps.Ok)
+                return (false, L.T("srv.err.noDeps", deps.HasPython ? deps.ProblemSummary : L.T("check.pydepsNeedPython")));
+        }
+        catch { /* проверка окружения не должна мешать запуску */ }
+
         if (!File.Exists(key))
         {
             try

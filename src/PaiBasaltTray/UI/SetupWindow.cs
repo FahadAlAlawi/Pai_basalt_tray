@@ -48,8 +48,8 @@ public sealed class SetupWindow : Window
         public void SetWork(string detail) { Dot.Fill = UiTheme.WarnBrush; Status.Text = "…"; Status.Foreground = UiTheme.WarnBrush; Detail.Text = detail; }
     }
 
-    private CheckRowUi _rowGpu = null!, _rowPython = null!, _rowFfmpeg = null!, _rowBasalt = null!, _rowModels = null!;
-    private bool _checking;
+    private CheckRowUi _rowGpu = null!, _rowCuda = null!, _rowPython = null!, _rowPyDeps = null!, _rowFfmpeg = null!, _rowBasalt = null!, _rowModels = null!;
+    private bool _checking, _installingDeps;
 
     public SetupWindow(TrayApp app)
     {
@@ -62,9 +62,9 @@ public sealed class SetupWindow : Window
 
         Title = L.T("setup.title");
         Width = 760;
-        Height = 640;
+        Height = 700;
         MinWidth = 700;
-        MinHeight = 560;
+        MinHeight = 620;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = UiTheme.BgBrush;
         try { Icon = TrayIconRenderer.GetIcon(IconState.Busy, 64); } catch { }
@@ -263,11 +263,13 @@ public sealed class SetupWindow : Window
     {
         var list = new StackPanel { Spacing = 8 };
         _rowGpu = MakeCheckRow("check.gpu");
+        _rowCuda = MakeCheckRow("check.cuda");
         _rowPython = MakeCheckRow("check.python");
-        _rowFfmpeg = MakeCheckRow("check.ffmpeg");
         _rowBasalt = MakeCheckRow("check.basalt");
+        _rowPyDeps = MakeCheckRow("check.pydeps");
+        _rowFfmpeg = MakeCheckRow("check.ffmpeg");
         _rowModels = MakeCheckRow("check.models");
-        foreach (var r in new[] { _rowGpu, _rowPython, _rowFfmpeg, _rowBasalt, _rowModels })
+        foreach (var r in AllRows())
         {
             r.SetWork("…");
             list.Children.Add(r.Root);
@@ -287,7 +289,7 @@ public sealed class SetupWindow : Window
         _checking = true;
         try
         {
-            foreach (var r in new[] { _rowGpu, _rowPython, _rowFfmpeg, _rowBasalt, _rowModels })
+            foreach (var r in AllRows())
             {
                 r.Actions.Children.Clear();
                 r.SetWork("…");
@@ -299,20 +301,23 @@ public sealed class SetupWindow : Window
             else if (IsRtx40Gpu(gpuName)) _rowGpu.SetOk(L.T("check.gpuOk", gpuName));
             else _rowGpu.SetProblem(L.T("check.gpuNot40", gpuName), warning: true);
 
+            // --- CUDA (cuBLAS 13) ---
+            CheckCuda();
+
             // --- Python (Basalt-RTX40 требует 3.12+) ---
             var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
             var pyVer = pyDir.Length > 0 ? Platform.GetPythonVersion(pyDir) : null;
-            if (pyVer != null && !IsPython312Plus(pyVer))
+            if (pyVer != null && !Platform.IsPython312Plus(pyVer))
             {
                 // возможно, в системе есть другой, более новый Python
                 var alt = Platform.DetectPythonDir() ?? "";
                 if (alt.Length > 0 && !string.Equals(alt, pyDir, StringComparison.OrdinalIgnoreCase))
                 {
                     var altVer = Platform.GetPythonVersion(alt);
-                    if (altVer != null && IsPython312Plus(altVer)) { pyDir = alt; pyVer = altVer; }
+                    if (altVer != null && Platform.IsPython312Plus(altVer)) { pyDir = alt; pyVer = altVer; }
                 }
             }
-            if (pyVer != null && IsPython312Plus(pyVer))
+            if (pyVer != null && Platform.IsPython312Plus(pyVer))
             {
                 _pythonDir = pyDir;
                 _rowPython.SetOk(L.T("check.pythonOk", pyVer, pyDir));
@@ -331,6 +336,9 @@ public sealed class SetupWindow : Window
             // --- Basalt ---
             await CheckBasaltAsync();
 
+            // --- Python-пакеты сервера (.venv / uv sync) ---
+            await CheckPythonDepsAsync();
+
             // --- FFmpeg ---
             await CheckFfmpegAsync();
 
@@ -343,16 +351,91 @@ public sealed class SetupWindow : Window
         }
     }
 
+    private CheckRowUi[] AllRows() => new[] { _rowGpu, _rowCuda, _rowPython, _rowBasalt, _rowPyDeps, _rowFfmpeg, _rowModels };
+
     /// <summary>Basalt-RTX40 рассчитан на RTX 40-серию (Ada, sm_89): RTX 4060…4090, RTX 4000 Ada и т.п.</summary>
     private static bool IsRtx40Gpu(string name) => Regex.IsMatch(name, @"\bRTX\s*40\d\d\b", RegexOptions.IgnoreCase);
 
-    private static bool IsPython312Plus(string ver)
+    // ------------------------------------------------------------------ CUDA 13 (cuBLAS)
+
+    private void CheckCuda()
     {
-        var parts = ver.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 2
-            && int.TryParse(parts[0], out var maj)
-            && int.TryParse(parts[1], out var min)
-            && (maj > 3 || (maj == 3 && min >= 12));
+        _rowCuda.Actions.Children.Clear();
+        var dir = _app.Settings.ServerDir;
+        var bin = string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, "bin");
+        var lib = Platform.FindCudaLibrary(bin);
+        if (lib != null)
+        {
+            _rowCuda.SetOk(L.T("check.cudaOk", CudaLabel(lib)));
+            return;
+        }
+        _rowCuda.SetProblem(L.T("check.cudaMissing"), warning: true);
+        _rowCuda.Actions.Children.Add(Ui.LinkBtn(L.T("check.cudaOpen"), () => _app.OpenUrl("https://developer.nvidia.com/cuda-downloads")));
+        if (Platform.IsLinux) _rowCuda.Actions.Children.Add(Ui.Small(L.T("check.cudaLinuxHint")));
+    }
+
+    private static string CudaLabel(string libPath)
+    {
+        var dir = Path.GetDirectoryName(libPath) ?? libPath;
+        var m = Regex.Match(dir, @"(?:CUDA[/\\])?(v?\d+\.\d+)(?:[/\\]|$)", RegexOptions.IgnoreCase);
+        return m.Success ? "CUDA " + m.Groups[1].Value.TrimStart('v', 'V') + " · " + dir : dir;
+    }
+
+    // ------------------------------------------------------------------ Python-пакеты сервера
+
+    private async Task CheckPythonDepsAsync()
+    {
+        _rowPyDeps.Actions.Children.Clear();
+        var srv = _app.Settings.ServerDir;
+        bool hasServer = !string.IsNullOrEmpty(srv) && File.Exists(Platform.BasaltExePath(srv));
+        if (!hasServer)
+        {
+            _rowPyDeps.SetOptional(L.T("check.pydepsNeedBasalt"));
+            return;
+        }
+        var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
+        _rowPyDeps.SetWork(L.T("check.pydepsChecking"));
+        try
+        {
+            var r = await PythonEnv.CheckAsync(srv, pyDir);
+            if (r.Ok)
+            {
+                _rowPyDeps.SetOk(L.T("check.pydepsOk", r.SourceLabel, r.Total, r.Total));
+                return;
+            }
+            if (!r.HasPython) _rowPyDeps.SetProblem(L.T("check.pydepsNeedPython"));
+            else if (r.Missing.Count > 0) _rowPyDeps.SetProblem(L.T("check.pydepsMissing", string.Join(", ", r.Missing)));
+            else _rowPyDeps.SetProblem(L.T("check.pydepsWrong", string.Join("; ", r.Wrong)), warning: true);
+            _rowPyDeps.Actions.Children.Add(Ui.Btn(L.T("check.pydepsInstall"), "btn", async () => await InstallPythonDepsAsync()));
+        }
+        catch (Exception ex)
+        {
+            _rowPyDeps.SetProblem(L.T("setup.err", ex.Message));
+        }
+    }
+
+    private async Task InstallPythonDepsAsync()
+    {
+        if (_installingDeps) return;
+        _installingDeps = true;
+        try
+        {
+            _rowPyDeps.Actions.Children.Clear();
+            _rowPyDeps.SetWork(L.T("check.pydepsWorking"));
+            var srv = _app.Settings.ServerDir;
+            var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
+            var (ok, err) = await PythonEnv.InstallAsync(_app.Http, srv, pyDir,
+                line => Dispatcher.UIThread.Post(() => _rowPyDeps.SetWork(L.T("check.pydepsWorking") + " " + line)),
+                CancellationToken.None);
+            if (!ok && err != null)
+            {
+                _rowPyDeps.SetProblem(L.T("setup.err", err));
+                _rowPyDeps.Actions.Children.Add(Ui.Btn(L.T("check.pydepsInstall"), "btn", async () => await InstallPythonDepsAsync()));
+                return;
+            }
+            await CheckPythonDepsAsync();
+        }
+        finally { _installingDeps = false; }
     }
 
     private void AddPythonInstallActions(CheckRowUi row)
@@ -476,6 +559,7 @@ public sealed class SetupWindow : Window
             _app.Settings.Save();
             _app.ReloadConfig();
             _rowBasalt.SetOk(L.T("check.basaltDone", newDir));
+            _ = CheckPythonDepsAsync();
             _ = CheckFfmpegAsync();
         }
         catch (Exception ex)

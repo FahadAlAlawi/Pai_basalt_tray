@@ -2,7 +2,7 @@
 ; Build:  iscc installer\windows\PaiBasaltTray.iss   (after publishing dist\win-x64\PaiBasaltTray.exe)
 
 #define MyAppName "Pai Basalt Tray"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Pai"
 #define MyAppExeName "PaiBasaltTray.exe"
 #define RootDir "..\.."

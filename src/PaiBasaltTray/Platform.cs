@@ -61,23 +61,36 @@ public static class Platform
 
     // ---------------------------------------------------------------- Python
 
-    public static bool PythonExists(string? path)
+    public static bool PythonExists(string? path) => ResolvePythonExe(path).Length > 0;
+
+    /// <summary>Путь к исполняемому файлу Python для папки (или самого файла); "" если не найден.</summary>
+    public static string ResolvePythonExe(string? pythonDir)
     {
-        if (string.IsNullOrWhiteSpace(path)) return false;
+        if (string.IsNullOrWhiteSpace(pythonDir)) return "";
         try
         {
-            if (File.Exists(path))
+            if (File.Exists(pythonDir))
             {
-                var name = Path.GetFileName(path).ToLowerInvariant();
-                return name.StartsWith("python");
+                var name = Path.GetFileName(pythonDir).ToLowerInvariant();
+                return name.StartsWith("python") ? pythonDir : "";
             }
-            if (!Directory.Exists(path)) return false;
-            return File.Exists(Path.Combine(path, IsWindows ? "python.exe" : "python3"))
-                || File.Exists(Path.Combine(path, "python3.14"))
-                || File.Exists(Path.Combine(path, "python3.13"))
-                || File.Exists(Path.Combine(path, "python3.12"));
+            if (!Directory.Exists(pythonDir)) return "";
+            var exe = Path.Combine(pythonDir, IsWindows ? "python.exe" : "python3");
+            if (File.Exists(exe)) return exe;
+            var pattern = IsWindows ? "python3*.exe" : "python3*";
+            return Directory.EnumerateFiles(pythonDir, pattern).OrderByDescending(x => x).FirstOrDefault() ?? "";
         }
-        catch { return false; }
+        catch { return ""; }
+    }
+
+    /// <summary>Basalt-RTX40 требует Python 3.12 или новее.</summary>
+    public static bool IsPython312Plus(string ver)
+    {
+        var parts = ver.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            && int.TryParse(parts[0], out var maj)
+            && int.TryParse(parts[1], out var min)
+            && (maj > 3 || (maj == 3 && min >= 12));
     }
 
     /// <summary>Папка с python (из настроек или автопоиск). На Linux — папка бинарника python3.</summary>
@@ -131,17 +144,8 @@ public static class Platform
         if (!PythonExists(pythonDir)) return null;
         try
         {
-            string exe;
-            if (File.Exists(pythonDir)) exe = pythonDir;
-            else
-            {
-                exe = IsWindows ? Path.Combine(pythonDir, "python.exe") : Path.Combine(pythonDir, "python3");
-                if (!File.Exists(exe))
-                {
-                    exe = Directory.EnumerateFiles(pythonDir, "python3*").OrderByDescending(x => x).FirstOrDefault() ?? "";
-                    if (exe.Length == 0) return null;
-                }
-            }
+            var exe = ResolvePythonExe(pythonDir);
+            if (exe.Length == 0) return null;
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
@@ -224,6 +228,59 @@ public static class Platform
         }
         candidates.AddRange(PathCandidates(IsWindows ? "nvidia-smi.exe" : "nvidia-smi"));
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public static string? FindInPath(string fileName) => PathCandidates(fileName).FirstOrDefault();
+
+    /// <summary>
+    /// Ищет библиотеку cuBLAS 13 (cublas64_13.dll / libcublas.so.13): bin сервера, CUDA_PATH/CUDA_HOME, PATH,
+    /// типовые места установки CUDA Toolkit 13. Возвращает путь к найденному файлу или null.
+    /// </summary>
+    public static string? FindCudaLibrary(string? serverBinDir = null)
+    {
+        var win = IsWindows;
+        var libName = win ? "cublas64_13.dll" : "libcublas.so.13";
+        var cands = new List<string>();
+        if (!string.IsNullOrEmpty(serverBinDir))
+            foreach (var n in win ? new[] { libName, "cublasLt64_13.dll" } : new[] { libName, "libcublasLt.so.13" })
+                cands.Add(Path.Combine(serverBinDir, n));
+
+        var cudaPath = Environment.GetEnvironmentVariable("CUDA_PATH");
+        if (string.IsNullOrWhiteSpace(cudaPath)) cudaPath = Environment.GetEnvironmentVariable("CUDA_HOME");
+        if (!string.IsNullOrWhiteSpace(cudaPath))
+        {
+            if (win) { cands.Add(Path.Combine(cudaPath, "bin", "x64", libName)); cands.Add(Path.Combine(cudaPath, "bin", libName)); }
+            else { cands.Add(Path.Combine(cudaPath, "lib64", libName)); cands.Add(Path.Combine(cudaPath, "targets", "x86_64-linux", "lib", libName)); }
+        }
+        foreach (var part in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            cands.Add(Path.Combine(part, libName));
+        if (!win)
+            foreach (var part in (Environment.GetEnvironmentVariable("LD_LIBRARY_PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                cands.Add(Path.Combine(part, libName));
+
+        try
+        {
+            if (win)
+            {
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NVIDIA GPU Computing Toolkit", "CUDA");
+                if (Directory.Exists(root))
+                    foreach (var dir in Directory.GetDirectories(root, "v13*"))
+                    {
+                        cands.Add(Path.Combine(dir, "bin", "x64", libName));
+                        cands.Add(Path.Combine(dir, "bin", libName));
+                    }
+            }
+            else
+            {
+                foreach (var dir in new[] { "/usr/local/cuda/lib64", "/usr/local/cuda-13/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64" })
+                    cands.Add(Path.Combine(dir, libName));
+                if (Directory.Exists("/usr/local"))
+                    foreach (var dir in Directory.GetDirectories("/usr/local", "cuda-13*"))
+                        cands.Add(Path.Combine(dir, "lib64", libName));
+            }
+        }
+        catch { }
+        return cands.FirstOrDefault(File.Exists);
     }
 
     private static IEnumerable<string> PathCandidates(string fileName)

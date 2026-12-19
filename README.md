@@ -19,7 +19,7 @@ Built for my own Basalt-RTX40 setup and shared in case it helps others. This is 
 - **Settings page** — general options, paths (Basalt folder, Python, models folder, log file), server host / port / API key, engine options (`resident-experts`, `vram-reserve-mib`, `idle-unload`). The config is validated with `basalt config check` before saving, the previous file is kept as `.bak`, “Save and restart” applies changes immediately.
 - **Updates page** — latest GitHub release, release notes, download with progress, SHA-256 check, in-place extraction next to the current version, migration of config / API key / totals / extra files in `bin` (e.g. FFmpeg DLLs), generated start script, optional old-version removal and server restart. If Basalt-RTX40 is not installed yet, the same button installs the release into a folder you pick.
 - **Log page** — tail of the server log with auto-refresh.
-- **Setup wizard** — first-run assistant: interface language → component check (NVIDIA GPU, Python 3.12+ — older versions such as 3.11 are flagged, FFmpeg, Basalt-RTX40, models folder) → download the latest Basalt-RTX40 release from GitHub into a folder of your choice → folders, port, autostart → finish. Missing components can be handled right from the wizard: **Install Basalt-RTX40** downloads and extracts the release into the chosen folder; **Download FFmpeg** fetches the libraries on Windows even before Basalt is installed (they are kept and copied into the server's `bin` automatically once the server is installed); the models folder can be created or changed in place; old/missing Python gets a download link (Windows) or a package hint (Linux).
+- **Setup wizard** — first-run assistant: interface language → component check (NVIDIA GPU with an RTX 40-series warning, CUDA 13 / cuBLAS libraries, Python 3.12+ — older versions such as 3.11 are flagged, Basalt-RTX40, server Python packages, FFmpeg, models folder) → download the latest Basalt-RTX40 release from GitHub into a folder of your choice → folders, port, autostart → finish. Missing components can be handled right from the wizard: **Install Basalt-RTX40** downloads and extracts the release into the chosen folder; **Install dependencies** runs `uv sync` in the server folder to create its `.venv` with the packages pinned in `pyproject.toml` / `uv.lock` (`uv` is downloaded automatically if it is not installed, with a `python -m venv` + pip fallback); **Download FFmpeg** fetches the libraries on Windows even before Basalt is installed (they are kept and copied into the server's `bin` automatically once the server is installed); a missing CUDA Toolkit 13 is flagged with a download link; the models folder can be created or changed in place; old/missing Python gets a download link (Windows) or a package hint (Linux). The server Python packages are also checked and installable from **Settings**.
 - **9 interface languages** — English, العربية, Español, Français, Italiano, 한국어, Русский, Türkçe, 中文; “System” follows the OS language, otherwise English. The whole app switches instantly, no restart.
 - **Works with an already running server** — if Basalt was started manually, the tray adopts it and controls it through the HTTP API.
 - **Autostart** — Registry `Run` key on Windows, XDG autostart on Linux.
@@ -39,13 +39,13 @@ Built for my own Basalt-RTX40 setup and shared in case it helps others. This is 
 1. Download **`PaiBasaltTray-Setup-<version>.exe`** from [Releases](../../releases) and run it.
    The installer is multilingual (English, العربية, Español, Français, Italiano, 한국어, Русский, Türkçe),
    lets you choose the folder, start with Windows and a desktop shortcut, and picks the interface language you selected.
-2. Launch **Pai Basalt Tray**. On first run the setup wizard checks the components and can download the latest
-   Basalt-RTX40 release from GitHub into a folder of your choice. You need an NVIDIA RTX 40-series GPU with a current
-   driver; Python 3.12+ is required by the server (the wizard flags missing or older versions such as 3.11 and shows a
-   download link). FFmpeg libraries (video input) can be fetched automatically — even before Basalt-RTX40 is installed —
-   and are copied into the server's `bin` folder. The models folder can be created or picked right in the wizard.
+2. Launch **Pai Basalt Tray**. On first run the setup wizard checks the components (NVIDIA RTX 40-series GPU, CUDA
+   Toolkit 13, Python 3.12+, FFmpeg) and can download the latest Basalt-RTX40 release from GitHub into a folder of your
+   choice. It also installs the server's Python packages into its `.venv` with `uv sync` (downloading `uv` if it is not
+   installed), fetches the FFmpeg libraries into the server's `bin` folder, and creates or picks the models folder.
    Afterwards add at least one model on the Models page — Basalt-RTX40 cannot start with an empty models list. An
-   NVIDIA RTX 40-series GPU is required; other NVIDIA cards are flagged with a warning in the wizard.
+   NVIDIA RTX 40-series GPU and CUDA Toolkit 13 are required; other NVIDIA cards and a missing CUDA are flagged with a
+   warning in the wizard.
 
 A portable `PaiBasaltTray.exe` (single self-contained file) is attached to each release as well.
 
@@ -56,8 +56,10 @@ Basalt-RTX40 folder, its `basalt_config.json` / `basalt-key.txt`, the models and
 ### Linux (x64)
 
 Requirements: a desktop session with a StatusNotifier/AppIndicator tray (KDE, XFCE, Cinnamon, MATE; on GNOME install the
-“AppIndicator and KStatusNotifierItem Support” extension), NVIDIA driver with `nvidia-smi`, `python3` ≥ 3.12, and the
-runtime libraries the tray needs — ICU and the X11/Fontconfig libraries:
+“AppIndicator and KStatusNotifierItem Support” extension), NVIDIA driver with `nvidia-smi`, the NVIDIA CUDA Toolkit 13
+(the server's release archive does not include cuBLAS), `python3` ≥ 3.12 (the wizard installs the server's Python
+packages into its `.venv` with `uv sync` and downloads `uv` if needed), and the runtime libraries the tray needs — ICU
+and the X11/Fontconfig libraries:
 
 ```sh
 # Debian / Ubuntu
@@ -103,6 +105,12 @@ Basalt-RTX40 Linux release from GitHub.
   server folder if they are missing. Basalt-RTX40 refuses to start with an empty `models` list, so add at least one
   model on the Models page before pressing Start: without a model the tray says so explicitly instead of failing with
   a missing-config error, and settings (port, host, engine) can still be saved before the first model is added.
+- **Server Python environment** — the wizard and Settings check the server's packages (`numpy`, `jinja2`, `markupsafe`,
+  `regex`, `pyyaml`, `tqdm`, `pillow`, `pypdf`, `psutil`, pinned in the release's `pyproject.toml` / `uv.lock`) against
+  the `.venv` in the server folder or the selected Python 3.12+. **Install dependencies** runs `uv sync` there (`uv` is
+  looked up in `PATH`, `~/.local/bin`, WinGet links and so on, and downloaded from GitHub if missing) or falls back to
+  `python -m venv .venv` + `pip`. Start refuses to spawn the server with a clear message when the packages are missing,
+  and the wizard warns when CUDA 13 (`cublas64_13.dll` / `libcublas.so.13`) is not found.
 - **Control API** — everything else goes through the Basalt HTTP API on `127.0.0.1:<port>`:
   `/health`, `/v1/models`, `/status`, `/v1/load`, `/v1/unload`, `/sleep`, `/wake`, `/pause`, `/shutdown`.
 - **Releases** — the updater and the setup wizard download the asset matching the platform

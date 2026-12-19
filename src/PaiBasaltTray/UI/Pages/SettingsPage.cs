@@ -14,6 +14,11 @@ public sealed class SettingsPage : PageBase
     private ComboBox _cmbLang = null!;
     private readonly List<string> _langCodes = new();
 
+    private TextBlock _lblPyDeps = null!;
+    private Button _btnPyDeps = null!;
+    private int _pyDepsGen;
+    private bool _pyDepsBusy;
+
     private TextBox _inServerDir = null!, _inPython = null!, _inModelsDir = null!, _inLog = null!;
     private TextBox _inHost = null!, _inPort = null!, _inKey = null!, _inVram = null!, _inIdle = null!;
     private Button _btnShowKey = null!, _btnSave = null!, _btnSaveRestart = null!;
@@ -144,9 +149,14 @@ public sealed class SettingsPage : PageBase
             if (p != null) _inModelsDir.Text = p;
         });
 
+        _lblPyDeps = Ui.Text("", size: 12.5, fg: UiTheme.Text2Brush, wrap: true);
+        _lblPyDeps.VerticalAlignment = VerticalAlignment.Center;
+        _btnPyDeps = Ui.Btn(L.T("check.pydepsInstall"), "btn", async () => await InstallPyDepsAsync());
+
         var stack = CardStack(L.T("set.paths.caption"));
         stack.Children.Add(Ui.FieldRow(L.T("set.paths.serverDir"), _inServerDir, btnFind, btnBrowseServer));
         stack.Children.Add(Ui.FieldRow(L.T("set.paths.python"), _inPython, btnPython));
+        stack.Children.Add(Ui.FieldRow(L.T("check.pydeps"), _lblPyDeps, _btnPyDeps));
         stack.Children.Add(Ui.FieldRow(L.T("set.paths.modelsDir"), _inModelsDir, btnBrowseModels));
         stack.Children.Add(Ui.FieldRow(L.T("set.paths.log"), _inLog));
         stack.Children.Add(Ui.Small(L.T("set.paths.hint"), wrap: true));
@@ -276,6 +286,60 @@ public sealed class SettingsPage : PageBase
             Ui.SetText(_lblSaved, "");
         }
         finally { _loading = false; }
+        _ = RefreshPyDepsAsync();
+    }
+
+    // ------------------------------------------------------------------ Python-пакеты сервера
+
+    private async Task RefreshPyDepsAsync()
+    {
+        int gen = ++_pyDepsGen;
+        var s = App.Settings;
+        bool hasServer = !string.IsNullOrEmpty(s.ServerDir) && File.Exists(s.ExePath);
+        if (!hasServer)
+        {
+            Ui.SetText(_lblPyDeps, L.T("check.pydepsNeedBasalt"));
+            _btnPyDeps.IsEnabled = false;
+            return;
+        }
+        _btnPyDeps.IsEnabled = false;
+        Ui.SetText(_lblPyDeps, L.T("check.pydepsChecking"));
+        var pyDir = Platform.PythonExists(s.PythonPath) ? s.PythonPath : Platform.DetectPythonDir() ?? "";
+        PyDepsResult r;
+        try { r = await PythonEnv.CheckAsync(s.ServerDir, pyDir); }
+        catch (Exception ex)
+        {
+            if (gen == _pyDepsGen) { Ui.SetText(_lblPyDeps, L.T("setup.err", ex.Message)); _btnPyDeps.IsEnabled = !_pyDepsBusy; }
+            return;
+        }
+        if (gen != _pyDepsGen) return;
+        if (r.Ok) Ui.SetText(_lblPyDeps, L.T("check.pydepsOk", r.SourceLabel, r.Total, r.Total));
+        else if (!r.HasPython) Ui.SetText(_lblPyDeps, L.T("check.pydepsNeedPython"));
+        else if (r.Missing.Count > 0) Ui.SetText(_lblPyDeps, L.T("check.pydepsMissing", string.Join(", ", r.Missing)));
+        else Ui.SetText(_lblPyDeps, L.T("check.pydepsWrong", string.Join("; ", r.Wrong)));
+        _btnPyDeps.IsEnabled = !r.Ok && !_pyDepsBusy;
+    }
+
+    private async Task InstallPyDepsAsync()
+    {
+        if (_pyDepsBusy) return;
+        _pyDepsBusy = true;
+        _btnPyDeps.IsEnabled = false;
+        var s = App.Settings;
+        var pyDir = Platform.PythonExists(s.PythonPath) ? s.PythonPath : Platform.DetectPythonDir() ?? "";
+        Ui.SetText(_lblPyDeps, L.T("check.pydepsWorking"));
+        try
+        {
+            var (ok, err) = await PythonEnv.InstallAsync(App.Http, s.ServerDir, pyDir,
+                line => Dispatcher.UIThread.Post(() => { if (_pyDepsBusy) Ui.SetText(_lblPyDeps, L.T("check.pydepsWorking") + " " + line); }),
+                CancellationToken.None);
+            if (!ok && err != null) Ui.SetText(_lblPyDeps, L.T("setup.err", err));
+        }
+        finally
+        {
+            _pyDepsBusy = false;
+            _ = RefreshPyDepsAsync();
+        }
     }
 
     // ------------------------------------------------------------------ сохранение
@@ -419,6 +483,7 @@ public sealed class SettingsPage : PageBase
             _saving = false;
             _btnSave.IsEnabled = true;
             _btnSaveRestart.IsEnabled = true;
+            _ = RefreshPyDepsAsync();
         }
     }
 
