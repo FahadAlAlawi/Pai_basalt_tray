@@ -77,7 +77,7 @@ public sealed class MainWindow : Window
 
     private Control BuildSidebar()
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto") };
 
         // лого
         var logoRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(22, 24, 12, 22) };
@@ -133,6 +133,14 @@ public sealed class MainWindow : Window
         };
         Grid.SetRow(status, 2);
         grid.Children.Add(status);
+
+        // явный выход из приложения (окно с крестиком по умолчанию сворачивается в трей)
+        var exit = Ui.Btn(L.T("tray.exit"), "btn", () => _app.ExitApp());
+        exit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        exit.Margin = new Thickness(8, 0, 8, 10);
+        ToolTip.SetTip(exit, L.T("tray.exitHint"));
+        Grid.SetRow(exit, 3);
+        grid.Children.Add(exit);
         return grid;
     }
 

@@ -127,11 +127,8 @@ public sealed class TrayApp
         };
         _trayIcon.Clicked += (_, _) =>
         {
-            if (_main is { IsVisible: true } && _main.WindowState != WindowState.Minimized)
-            {
-                ShowMain(PageId.Dashboard);
-            }
-            else ShowMain(PageId.Dashboard);
+            // левый клик открывает окно на текущей странице (или поднимает уже открытое)
+            ShowMain(_main?.CurrentPage ?? PageId.Dashboard);
         };
         var icons = new TrayIcons();
         icons.Add(_trayIcon);
@@ -243,10 +240,12 @@ public sealed class TrayApp
             Settings.AutoStartWithWindows = !Settings.AutoStartWithWindows;
             Settings.ApplyAutoStart();
             Settings.Save();
+            UpdateTray();
         };
         _menu.Items.Add(autoStart);
         _menu.Items.Add(new NativeMenuItemSeparator());
         _menu.Items.Add(Mi(L.T("tray.exit"), ExitApp));
+        _menuSig = MenuSignature(s);
     }
 
     // ------------------------------------------------------------------ язык
@@ -329,8 +328,52 @@ public sealed class TrayApp
                 _trayIcon.ToolTipText = tip;
                 _lastTooltip = tip;
             }
+            SyncMenu(s, force);
         }
         catch { /* иконка не критична */ }
+    }
+
+    private string _menuSig = "";
+
+    /// <summary>
+    /// На Windows (Avalonia Win32) трей-меню не вызывает NativeMenu.NeedsUpdate перед показом —
+    /// при правом клике берётся текущее содержимое NativeMenu. Поэтому держим меню актуальным заранее:
+    /// пересобираем при изменении состояния/моделей/языка и при каждом тике, если подпись изменилась.
+    /// </summary>
+    private void SyncMenu(ServerSnapshot s, bool force)
+    {
+        if (_trayIcon == null || _menu == null) return;
+        if (!force && MenuSignature(s) == _menuSig) return;
+        if (IsTrayPopupOpen()) return; // меню сейчас открыто — не трогаем, пересоберём на следующем тике
+        BuildMenu();
+    }
+
+    private string MenuSignature(ServerSnapshot s)
+    {
+        var sb = new StringBuilder(128);
+        sb.Append((int)s.Phase).Append('|').Append(s.HttpUp).Append('|').Append(s.Paused).Append('|')
+          .Append(s.Busy).Append('|').Append(s.Loading).Append('|').Append(s.AnyLoading).Append('|')
+          .Append(s.Asleep).Append('|').Append(s.Model).Append('|').Append(s.SwapTo).Append('|')
+          .Append(Settings.AutoStartWithWindows).Append('|').Append(Settings.Language).Append('|')
+          .Append(Settings.ServerDir).Append('|');
+        foreach (var m in Config.Models)
+        {
+            var info = s.FindModel(m.Alias);
+            sb.Append(m.Alias).Append(':').Append(info?.Status ?? "").Append(':').Append(info?.Asleep == true).Append(';');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Открыто ли всплывающее меню трея (Avalonia создаёт для него окно TrayPopupRoot).</summary>
+    private bool IsTrayPopupOpen()
+    {
+        try
+        {
+            foreach (var w in _lifetime.Windows)
+                if (w.IsVisible && w.GetType().Name == "TrayPopupRoot") return true;
+        }
+        catch { }
+        return false;
     }
 
     private async Task TickAsync()

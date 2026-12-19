@@ -71,7 +71,7 @@ jobs:
           sed 's|^Exec=.*|Exec=/usr/bin/pai-basalt-tray|' installer/linux/pai-basalt-tray.desktop > "$PKG/usr/share/applications/pai-basalt-tray.desktop"
           cat > "$PKG/DEBIAN/control" <<'EOF'
           Package: pai-basalt-tray
-          Version: 1.0.1
+          Version: 1.0.2
           Section: utils
           Priority: optional
           Architecture: amd64
@@ -79,7 +79,7 @@ jobs:
           Maintainer: Pai
           Description: Tray controller for the Basalt-RTX40 LLM server
           EOF
-          dpkg-deb --root-owner-group --build "$PKG" "dist/pai-basalt-tray_1.0.1_amd64.deb"
+          dpkg-deb --root-owner-group --build "$PKG" "dist/pai-basalt-tray_1.0.2_amd64.deb"
       - name: Build AppImage (best effort)
         continue-on-error: true
         run: |
