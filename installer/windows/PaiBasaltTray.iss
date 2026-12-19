@@ -2,7 +2,7 @@
 ; Build:  iscc installer\windows\PaiBasaltTray.iss   (after publishing dist\win-x64\PaiBasaltTray.exe)
 
 #define MyAppName "Pai Basalt Tray"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "Pai"
 #define MyAppExeName "PaiBasaltTray.exe"
 #define RootDir "..\.."
@@ -59,6 +59,15 @@ italian.DesktopIconTask=Crea un collegamento sul desktop
 korean.DesktopIconTask=바탕 화면 바로 가기 만들기
 turkish.DesktopIconTask=Masaüstü kısayolu oluştur
 arabic.DesktopIconTask=إنشاء اختصار على سطح المكتب
+
+english.DeleteSettingsQuestion=Also delete the Pai Basalt Tray settings and cache?%n%nThe Basalt-RTX40 folder, models and server log are not affected.
+russian.DeleteSettingsQuestion=Удалить также настройки и кэш Pai Basalt Tray?%n%nПапка Basalt-RTX40, модели и журнал сервера затронуты не будут.
+spanish.DeleteSettingsQuestion=¿Eliminar también la configuración y la caché de Pai Basalt Tray?%n%nLa carpeta de Basalt-RTX40, los modelos y el registro del servidor no se verán afectados.
+french.DeleteSettingsQuestion=Supprimer également les paramètres et le cache de Pai Basalt Tray ?%n%nLe dossier Basalt-RTX40, les modèles et le journal du serveur ne sont pas affectés.
+italian.DeleteSettingsQuestion=Eliminare anche le impostazioni e la cache di Pai Basalt Tray?%n%nLa cartella Basalt-RTX40, i modelli e il log del server non verranno toccati.
+korean.DeleteSettingsQuestion=Pai Basalt Tray 설정 및 캐시도 삭제할까요?%n%nBasalt-RTX40 폴더, 모델, 서버 로그는 영향을 받지 않습니다.
+turkish.DeleteSettingsQuestion=Pai Basalt Tray ayarları ve önbelleği de silinsin mi?%n%nBasalt-RTX40 klasörü, modeller ve sunucu günlüğü etkilenmez.
+arabic.DeleteSettingsQuestion=هل تريد حذف إعدادات Pai Basalt Tray وذاكرته المؤقتة أيضًا؟%n%nلن يتأثر مجلد Basalt-RTX40 ولا النماذج ولا سجل الخادم.
 
 [Tasks]
 Name: "autostart"; Description: "{cm:AutoStartTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
@@ -123,15 +132,20 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  SettingsFile: String;
+  SettingsDir: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'PaiBasaltTray');
-  end;
-  if CurUninstallStep = usPostUninstall then
-  begin
-    SettingsFile := ExpandConstant('{userappdata}\PaiBasaltTray\settings.json');
-    // настройки не удаляем: там могут быть пути к серверу и моделям
+    // Спрашиваем, удалять ли настройки трея (%APPDATA%\PaiBasaltTray: settings.json и кэш).
+    // Тихая деинсталляция (/SUPPRESSMSGBOXES) получает кнопку по умолчанию — «Нет»,
+    // то есть настройки сохраняются. Папку Basalt-RTX40, модели и журнал не трогаем никогда.
+    SettingsDir := ExpandConstant('{userappdata}\PaiBasaltTray');
+    if DirExists(SettingsDir) then
+    begin
+      if SuppressibleMsgBox(CustomMessage('DeleteSettingsQuestion'),
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+        DelTree(SettingsDir, True, True, True);
+    end;
   end;
 end;

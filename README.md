@@ -47,6 +47,10 @@ Built with **.NET 10 + Avalonia UI**. One code base, native Windows and Linux bu
 
 A portable `PaiBasaltTray.exe` (single self-contained file) is attached to each release as well.
 
+The uninstaller removes the program and the autostart entry and asks whether to also delete the tray settings and
+cache (`%APPDATA%\PaiBasaltTray`); the default answer is **No**, and silent uninstalls keep the settings. The
+Basalt-RTX40 folder, its `basalt_config.json` / `basalt-key.txt`, the models and the server log are never removed.
+
 ### Linux (x64)
 
 Requirements: a desktop session with a StatusNotifier/AppIndicator tray (KDE, XFCE, Cinnamon, MATE; on GNOME install the
