@@ -6,6 +6,8 @@ Start and stop the server, switch the active model on the fly, install or remove
 
 Built with **.NET 10 + Avalonia UI**. One code base, native Windows and Linux builds, no runtime to install (self-contained single file).
 
+Built for my own Basalt-RTX40 setup and shared in case it helps others. This is an **unofficial community companion** — not affiliated with or endorsed by the Basalt-RTX40 project.
+
 ![Dashboard](assets/screenshots/dashboard.png)
 
 ## Features
@@ -168,8 +170,27 @@ assets/                     icon and screenshots
 All UI strings live in `LocaleDataA/B/C.cs` (key → `[en, ar, es, fr, it, ko, ru, tr, zh]`). To add a language, add its
 code to `L.Order`/`L.Locales` in `Loc.cs`, a culture entry, and a column to the tables; missing strings fall back to English.
 
+## Relationship to Basalt-RTX40
+
+[Basalt-RTX40](https://github.com/FahadAlAlawi/basalt-RTX40) is developed by Fahad AlAlawi and its contributors;
+Pai Basalt Tray is an independent, unofficial companion and is not affiliated with or endorsed by that project.
+
+- It does **not** bundle, mirror or re-host anything from Basalt-RTX40. The setup wizard and the updater download the
+  official release assets straight from the upstream
+  [GitHub Releases](https://github.com/FahadAlAlawi/basalt-RTX40/releases/latest) and verify the SHA-256 digest
+  published by GitHub.
+- The model catalogue comes from `docs/models/models.json` inside the installed release; model packs are downloaded
+  from Hugging Face.
+- Configuration, API key and log files stay in Basalt-RTX40's own formats and folders, and the config is validated
+  with the server's own `basalt config check`.
+- The app collects no telemetry and talks only to the GitHub API, the Hugging Face API and the local server.
+- Server bugs, feature requests and documentation questions belong upstream:
+  [FahadAlAlawi/basalt-RTX40](https://github.com/FahadAlAlawi/basalt-RTX40).
+
 ## License
 
 [MIT](LICENSE)
 
-Basalt-RTX40 itself is a separate project by its authors — see [FahadAlAlawi/basalt-RTX40](https://github.com/FahadAlAlawi/basalt-RTX40).
+Basalt-RTX40 itself is a separate project by its authors — see
+[FahadAlAlawi/basalt-RTX40](https://github.com/FahadAlAlawi/basalt-RTX40) and
+[Relationship to Basalt-RTX40](#relationship-to-basalt-rtx40).
