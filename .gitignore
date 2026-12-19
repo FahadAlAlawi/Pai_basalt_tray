@@ -1,0 +1,20 @@
+# build output
+bin/
+obj/
+dist/
+publish/
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+
+# local artefacts
+*.log
+*.tmp
+*.nupkg
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,160 @@
+namespace PaiBasaltTray;
+
+/// <summary>Переводы (часть A): общие строки, состояния, трей, дашборд.
+/// Порядок языков в массивах: en, ar, es, fr, it, ko, ru, tr, zh.</summary>
+internal static class LocaleDataA
+{
+    internal static readonly Dictionary<string, string[]> Strings = new()
+    {
+        // ---------- общее ----------
+        ["common.save"] = new[] { "Save", "حفظ", "Guardar", "Enregistrer", "Salva", "저장", "Сохранить", "Kaydet", "保存" },
+        ["common.cancel"] = new[] { "Cancel", "إلغاء", "Cancelar", "Annuler", "Annulla", "취소", "Отмена", "İptal", "取消" },
+        ["common.browse"] = new[] { "Browse…", "استعراض…", "Examinar…", "Parcourir…", "Sfoglia…", "찾아보기…", "Обзор…", "Gözat…", "浏览…" },
+        ["common.error"] = new[] { "Error", "خطأ", "Error", "Erreur", "Errore", "오류", "Ошибка", "Hata", "错误" },
+        ["common.unknownError"] = new[] { "Unknown error", "خطأ غير معروف", "Error desconocido", "Erreur inconnue", "Errore sconosciuto", "알 수 없는 오류", "Неизвестная ошибка", "Bilinmeyen hata", "未知错误" },
+
+        // ---------- единицы ----------
+        ["unit.gb"] = new[] { "GB", "GB", "GB", "Go", "GB", "GB", "ГБ", "GB", "GB" },
+        ["unit.mb"] = new[] { "MB", "MB", "MB", "Mo", "MB", "MB", "МБ", "MB", "MB" },
+        ["unit.kb"] = new[] { "KB", "KB", "KB", "Ko", "KB", "KB", "КБ", "KB", "KB" },
+        ["unit.b"] = new[] { "B", "B", "B", "o", "B", "B", "Б", "B", "B" },
+
+        // ---------- короткие статусы ----------
+        ["st.loaded"] = new[] { "loaded", "محمّلة", "cargada", "chargée", "caricata", "로드됨", "загружена", "yüklendi", "已加载" },
+        ["st.unloaded"] = new[] { "not loaded", "غير محمّلة", "no cargada", "non chargée", "non caricata", "로드 안 됨", "не загружена", "yüklenmedi", "未加载" },
+        ["st.loading"] = new[] { "loading…", "جارٍ التحميل…", "cargando…", "chargement…", "caricamento…", "로드 중…", "загрузка…", "yükleniyor…", "加载中…" },
+        ["st.asleep"] = new[] { "asleep", "نائمة", "suspendida", "en veille", "in sospensione", "절전", "сон", "uykuda", "休眠" },
+        ["st.failed"] = new[] { "error", "خطأ", "error", "erreur", "errore", "오류", "ошибка", "hata", "错误" },
+
+        // ---------- состояния (трей/подсказки) ----------
+        ["state.stopped"] = new[] { "stopped", "متوقف", "detenido", "arrêté", "arrestato", "중지됨", "остановлен", "durdu", "已停止" },
+        ["state.stopping"] = new[] { "stopping…", "جارٍ الإيقاف…", "deteniendo…", "arrêt…", "arresto…", "중지 중…", "остановка…", "durduruluyor…", "正在停止…" },
+        ["state.loadingPct"] = new[] { "loading {0:0}%", "جارٍ التحميل {0:0}%", "cargando {0:0}%", "chargement {0:0}%", "caricamento {0:0}%", "로드 중 {0:0}%", "загрузка {0:0}%", "yükleniyor {0:0}%", "加载中 {0:0}%" },
+        ["state.starting"] = new[] { "starting…", "جارٍ التشغيل…", "iniciando…", "démarrage…", "avvio…", "시작 중…", "запуск…", "başlatılıyor…", "启动中…" },
+        ["state.paused"] = new[] { "paused", "إيقاف مؤقت", "en pausa", "en pause", "in pausa", "일시 중지", "пауза", "duraklatıldı", "已暂停" },
+        ["state.loadingModelPct"] = new[] { "loading {0} {1:0}%", "جارٍ تحميل {0} {1:0}%", "cargando {0} {1:0}%", "chargement {0} {1:0}%", "caricamento {0} {1:0}%", "{0} 로드 중 {1:0}%", "загрузка {0} {1:0}%", "{0} yükleniyor {1:0}%", "正在加载 {0} {1:0}%" },
+        ["state.modelAsleep"] = new[] { "{0} · asleep", "{0} · نائمة", "{0} · suspendida", "{0} · en veille", "{0} · in sospensione", "{0} · 절전", "{0} · сон", "{0} · uykuda", "{0} · 休眠" },
+        ["state.ready"] = new[] { "ready", "جاهز", "listo", "prêt", "pronto", "준비됨", "готов", "hazır", "就绪" },
+
+        // ---------- трей: меню ----------
+        ["tray.open"] = new[] { "Open panel", "فتح اللوحة", "Abrir panel", "Ouvrir le panneau", "Apri pannello", "패널 열기", "Открыть панель", "Paneli aç", "打开面板" },
+        ["tray.start"] = new[] { "Start server", "تشغيل الخادم", "Iniciar servidor", "Démarrer le serveur", "Avvia server", "서버 시작", "Запустить сервер", "Sunucuyu başlat", "启动服务器" },
+        ["tray.stop"] = new[] { "Stop server", "إيقاف الخادم", "Detener servidor", "Arrêter le serveur", "Arresta server", "서버 중지", "Остановить сервер", "Sunucuyu durdur", "停止服务器" },
+        ["tray.restart"] = new[] { "Restart server", "إعادة تشغيل الخادم", "Reiniciar servidor", "Redémarrer le serveur", "Riavvia server", "서버 다시 시작", "Перезапустить сервер", "Sunucuyu yeniden başlat", "重启服务器" },
+        ["tray.models"] = new[] { "Models", "النماذج", "Modelos", "Modèles", "Modelli", "모델", "Модели", "Modeller", "模型" },
+        ["tray.noModels"] = new[] { "no models in config", "لا توجد نماذج في الإعدادات", "no hay modelos en la configuración", "aucun modèle dans la configuration", "nessun modello nella configurazione", "구성에 모델 없음", "нет моделей в конфиге", "yapılandırmada model yok", "配置中没有模型" },
+        ["tray.m.loaded"] = new[] { "  (loaded)", "  (محمّلة)", "  (cargada)", "  (chargée)", "  (caricata)", "  (로드됨)", "  (загружена)", "  (yüklendi)", "  (已加载)" },
+        ["tray.m.asleep"] = new[] { "  (asleep)", "  (نائمة)", "  (suspendida)", "  (en veille)", "  (in sospensione)", "  (절전)", "  (сон)", "  (uykuda)", "  (休眠)" },
+        ["tray.m.loading"] = new[] { "  (loading…)", "  (جارٍ التحميل…)", "  (cargando…)", "  (chargement…)", "  (caricamento…)", "  (로드 중…)", "  (загрузка…)", "  (yükleniyor…)", "  (加载中…)" },
+        ["tray.m.failed"] = new[] { "  (error)", "  (خطأ)", "  (error)", "  (erreur)", "  (errore)", "  (오류)", "  (ошибка)", "  (hata)", "  (错误)" },
+        ["tray.manage"] = new[] { "Manage model", "إدارة النموذج", "Gestionar modelo", "Gérer le modèle", "Gestisci modello", "모델 관리", "Управление моделью", "Modeli yönet", "模型管理" },
+        ["tray.unload"] = new[] { "Unload model", "تفريغ النموذج", "Descargar modelo", "Décharger le modèle", "Scarica modello", "모델 내리기", "Выгрузить модель", "Modeli boşalt", "卸载模型" },
+        ["tray.sleep"] = new[] { "Sleep", "نوم", "Suspender", "Veille", "Sospendi", "절전", "Сон", "Uyku", "休眠" },
+        ["tray.wake"] = new[] { "Wake up", "إيقاظ", "Reactivar", "Réveiller", "Riattiva", "깨우기", "Проснуться", "Uyandır", "唤醒" },
+        ["tray.pauseItem"] = new[] { "Pause (reject requests)", "إيقاف مؤقت (رفض الطلبات)", "Pausa (rechazar solicitudes)", "Pause (refuser les requêtes)", "Pausa (rifiuta richieste)", "일시 중지(요청 거부)", "Пауза (отклонять запросы)", "Duraklat (istekleri reddet)", "暂停（拒绝请求）" },
+        ["tray.resumeItem"] = new[] { "Resume (unpause)", "استئناف (إلغاء الإيقاف المؤقت)", "Reanudar (quitar pausa)", "Reprendre (lever la pause)", "Riprendi (togli pausa)", "다시 시작(일시 중지 해제)", "Продолжить работу (снять паузу)", "Devam et (duraklamayı kaldır)", "继续（取消暂停）" },
+        ["tray.serverDown"] = new[] { "server not running", "الخادم غير مشغّل", "servidor no iniciado", "serveur arrêté", "server non avviato", "서버가 실행되지 않음", "сервер не запущен", "sunucu çalışmıyor", "服务器未运行" },
+        ["tray.console"] = new[] { "Web console", "وحدة تحكم الويب", "Consola web", "Console web", "Console web", "웹 콘솔", "Веб-консоль", "Web konsolu", "网页控制台" },
+        ["tray.serverDir"] = new[] { "Server folder", "مجلد الخادم", "Carpeta del servidor", "Dossier du serveur", "Cartella del server", "서버 폴더", "Папка сервера", "Sunucu klasörü", "服务器文件夹" },
+        ["tray.log"] = new[] { "Log", "السجل", "Registro", "Journal", "Registro", "로그", "Журнал", "Günlük", "日志" },
+        ["tray.settings"] = new[] { "Settings…", "الإعدادات…", "Configuración…", "Paramètres…", "Impostazioni…", "설정…", "Настройки…", "Ayarlar…", "设置…" },
+        ["tray.autostart"] = new[] { "Start with Windows", "التشغيل مع Windows", "Iniciar con Windows", "Démarrer avec Windows", "Avvia con Windows", "Windows 시작 시 실행", "Автозапуск с Windows", "Windows ile başlat", "随 Windows 启动" },
+        ["tray.language"] = new[] { "Language", "اللغة", "Idioma", "Langue", "Lingua", "언어", "Язык", "Dil", "语言" },
+        ["tray.exit"] = new[] { "Exit", "خروج", "Salir", "Quitter", "Esci", "종료", "Выход", "Çıkış", "退出" },
+
+        // ---------- трей: ошибки и уведомления ----------
+        ["tray.err.switch"] = new[] { "Failed to switch model", "تعذّر تبديل النموذج", "No se pudo cambiar el modelo", "Impossible de changer de modèle", "Impossibile cambiare modello", "모델을 전환하지 못했습니다", "Не удалось переключить модель", "Model değiştirilemedi", "切换模型失败" },
+        ["tray.err.unload"] = new[] { "Failed to unload model", "تعذّر تفريغ النموذج", "No se pudo descargar el modelo", "Impossible de décharger le modèle", "Impossibile scaricare il modello", "모델을 내리지 못했습니다", "Не удалось выгрузить модель", "Model boşaltılamadı", "卸载模型失败" },
+        ["tray.err.wake"] = new[] { "Failed to wake model", "تعذّر إيقاظ النموذج", "No se pudo reactivar el modelo", "Impossible de réveiller le modèle", "Impossibile riattivare il modello", "모델을 깨우지 못했습니다", "Не удалось разбудить модель", "Model uyandırılamadı", "唤醒模型失败" },
+        ["tray.err.sleep"] = new[] { "Failed to put model to sleep", "تعذّر إدخال النموذج في وضع النوم", "No se pudo suspender el modelo", "Impossible de mettre le modèle en veille", "Impossibile sospendere il modello", "모델을 절전하지 못했습니다", "Не удалось усыпить модель", "Model uyutulamadı", "休眠模型失败" },
+        ["tray.err.resume"] = new[] { "Failed to resume", "تعذّر الاستئناف", "No se pudo reanudar", "Impossible de reprendre", "Impossibile riprendere", "일시 중지를 해제하지 못했습니다", "Не удалось снять паузу", "Duraklama kaldırılamadı", "取消暂停失败" },
+        ["tray.err.pause"] = new[] { "Failed to pause", "تعذّر الإيقاف المؤقت", "No se pudo pausar", "Impossible de mettre en pause", "Impossibile mettere in pausa", "일시 중지하지 못했습니다", "Не удалось поставить на паузу", "Duraklatılamadı", "暂停失败" },
+        ["tray.crashTitle"] = new[] { "Basalt server stopped", "توقف خادم Basalt", "El servidor Basalt se detuvo", "Le serveur Basalt s'est arrêté", "Il server Basalt si è fermato", "Basalt 서버가 중지되었습니다", "Сервер Basalt остановился", "Basalt sunucusu durdu", "Basalt 服务器已停止" },
+        ["tray.crashRestart"] = new[] { " Restarting…", " جارٍ إعادة التشغيل…", " Reiniciando…", " Redémarrage…", " Riavvio…", " 다시 시작하는 중…", " Перезапускаю…", " Yeniden başlatılıyor…", " 正在重启…" },
+        ["tray.crashOpen"] = new[] { " Open the panel to view the log.", " افتح اللوحة لعرض السجل.", " Abre el panel para ver el registro.", " Ouvrez le panneau pour voir le journal.", " Apri il pannello per vedere il registro.", " 로그를 보려면 패널을 여세요.", " Откройте панель, чтобы посмотреть журнал.", " Günlüğü görmek için paneli açın.", " 打开面板查看日志。" },
+        ["tray.updTitle"] = new[] { "Basalt-RTX40 update available", "يتوفر تحديث لـ Basalt-RTX40", "Actualización de Basalt-RTX40 disponible", "Mise à jour Basalt-RTX40 disponible", "Aggiornamento di Basalt-RTX40 disponibile", "Basalt-RTX40 업데이트 사용 가능", "Доступно обновление Basalt-RTX40", "Basalt-RTX40 güncellemesi mevcut", "有可用的 Basalt-RTX40 更新" },
+        ["tray.updText"] = new[] { "Installed v{0}, v{1} available. Click to open the updates panel.", "المثبّت v{0}، والمتوفر v{1}. انقر لفتح لوحة التحديثات.", "Instalada v{0}, disponible v{1}. Haz clic para abrir el panel de actualizaciones.", "v{0} installée, v{1} disponible. Cliquez pour ouvrir le panneau des mises à jour.", "Installata v{0}, disponibile v{1}. Fai clic per aprire il pannello aggiornamenti.", "v{0} 설치됨, v{1} 사용 가능. 클릭하여 업데이트 패널을 여세요.", "Установлена v{0}, доступна v{1}. Нажмите, чтобы открыть панель обновлений.", "v{0} yüklü, v{1} mevcut. Güncelleme panelini açmak için tıklayın.", "已安装 v{0}，可用 v{1}。点击打开更新面板。" },
+        ["tray.minimized"] = new[] { "Window minimized to tray. The server keeps running.", "تم تصغير النافذة إلى شريط الإشعارات. الخادم ما زال يعمل.", "Ventana minimizada en la bandeja. El servidor sigue funcionando.", "Fenêtre réduite dans la barre d'état. Le serveur continue de fonctionner.", "Finestra ridotta nell'area di notifica. Il server continua a funzionare.", "창이 트레이로 최소화되었습니다. 서버는 계속 실행됩니다.", "Окно свёрнуто в трей. Сервер продолжает работать.", "Pencere tepsiye küçültüldü. Sunucu çalışmaya devam ediyor.", "窗口已最小化到托盘。服务器继续运行。" },
+        ["tray.modelInstalled"] = new[] { "Model installed", "تم تثبيت النموذج", "Modelo instalado", "Modèle installé", "Modello installato", "모델 설치됨", "Модель установлена", "Model yüklendi", "模型已安装" },
+        ["tray.modelInstalledText"] = new[] { "{0} added to the config. Restart the server.", "{0} أُضيف إلى الإعدادات. أعد تشغيل الخادم.", "{0} añadida a la configuración. Reinicia el servidor.", "{0} ajouté à la configuration. Redémarrez le serveur.", "{0} aggiunto alla configurazione. Riavvia il server.", "{0}이(가) 구성에 추가되었습니다. 서버를 다시 시작하세요.", "{0} — добавлена в конфигурацию. Перезапустите сервер.", "{0} yapılandırmaya eklendi. Sunucuyu yeniden başlatın.", "已将 {0} 添加到配置。请重启服务器。" },
+
+        // ---------- навигация ----------
+        ["nav.dashboard"] = new[] { "Status", "الحالة", "Estado", "État", "Stato", "상태", "Состояние", "Durum", "状态" },
+        ["nav.settings"] = new[] { "Settings", "الإعدادات", "Configuración", "Paramètres", "Impostazioni", "설정", "Настройки", "Ayarlar", "设置" },
+        ["nav.updates"] = new[] { "Updates", "التحديثات", "Actualizaciones", "Mises à jour", "Aggiornamenti", "업데이트", "Обновления", "Güncellemeler", "更新" },
+        ["nav.log"] = new[] { "Log", "السجل", "Registro", "Journal", "Registro", "로그", "Журнал", "Günlük", "日志" },
+        ["logo.sub"] = new[] { "RTX40 · tray panel", "RTX40 · لوحة الشريط", "RTX40 · panel de bandeja", "RTX40 · panneau de la barre d'état", "RTX40 · pannello tray", "RTX40 · 트레이 패널", "RTX40 · трей-панель", "RTX40 · tepsi paneli", "RTX40 · 托盘面板" },
+
+        // ---------- дашборд: кнопки ----------
+        ["dash.btn.start"] = new[] { "Start", "تشغيل", "Iniciar", "Démarrer", "Avvia", "시작", "Запустить", "Başlat", "启动" },
+        ["dash.btn.stop"] = new[] { "Stop", "إيقاف", "Detener", "Arrêter", "Arresta", "중지", "Остановить", "Durdur", "停止" },
+        ["dash.btn.restart"] = new[] { "Restart", "إعادة تشغيل", "Reiniciar", "Redémarrer", "Riavvia", "다시 시작", "Перезапустить", "Yeniden başlat", "重启" },
+
+        // ---------- дашборд: состояния ----------
+        ["dash.st.stopped"] = new[] { "Server stopped", "الخادم متوقف", "Servidor detenido", "Serveur arrêté", "Server arrestato", "서버 중지됨", "Сервер остановлен", "Sunucu durduruldu", "服务器已停止" },
+        ["dash.st.noModels"] = new[] { "No models in the config — add one on the Models page.", "لا توجد نماذج في الإعدادات — أضف نموذجًا من صفحة «النماذج».", "No hay modelos en la configuración: añade uno en la página «Modelos».", "Aucun modèle dans la configuration — ajoutez-en un dans la page « Modèles ».", "Nessun modello nella configurazione: aggiungine uno nella pagina «Modelli».", "구성에 모델이 없습니다. ‘모델’ 페이지에서 추가하세요.", "В конфигурации нет моделей — добавьте модель на странице «Модели».", "Yapılandırmada model yok — ‘Modeller’ sayfasından ekleyin.", "配置中没有模型——请在“模型”页面添加。" },
+        ["dash.st.stoppedHint"] = new[] { "Click “Start” to launch the server · {0}", "اضغط «تشغيل» لتشغيل الخادم · {0}", "Pulsa «Iniciar» para arrancar el servidor · {0}", "Cliquez sur « Démarrer » pour lancer le serveur · {0}", "Premi «Avvia» per avviare il server · {0}", "‘시작’을 눌러 서버를 실행하세요 · {0}", "Нажмите «Запустить», чтобы поднять сервер · {0}", "Sunucuyu başlatmak için ‘Başlat’a tıklayın · {0}", "点击“启动”来启动服务器 · {0}" },
+        ["dash.st.starting"] = new[] { "Starting server…", "جارٍ تشغيل الخادم…", "Iniciando servidor…", "Démarrage du serveur…", "Avvio del server…", "서버 시작 중…", "Запуск сервера…", "Sunucu başlatılıyor…", "正在启动服务器…" },
+        ["dash.st.startingHint"] = new[] { "Process started, waiting for the HTTP API…", "بدأت العملية، بانتظار استجابة HTTP API…", "Proceso iniciado, esperando la respuesta de la API HTTP…", "Processus lancé, en attente de l'API HTTP…", "Processo avviato, in attesa dell'API HTTP…", "프로세스가 시작되었습니다. HTTP API 응답을 기다리는 중…", "Процесс запущен, ожидаем ответа HTTP-API…", "Süreç başlatıldı, HTTP API yanıtı bekleniyor…", "进程已启动，正在等待 HTTP API 响应…" },
+        ["dash.st.stopping"] = new[] { "Stopping server…", "جارٍ إيقاف الخادم…", "Deteniendo servidor…", "Arrêt du serveur…", "Arresto del server…", "서버 중지 중…", "Остановка сервера…", "Sunucu durduruluyor…", "正在停止服务器…" },
+        ["dash.st.stoppingHint"] = new[] { "Finishing requests and freeing memory…", "إنهاء الطلبات وتحرير الذاكرة…", "Finalizando solicitudes y liberando memoria…", "Fin des requêtes et libération de la mémoire…", "Completamento delle richieste e rilascio della memoria…", "요청을 마무리하고 메모리를 해제하는 중…", "Завершаем запросы и освобождаем память…", "İstekler tamamlanıyor ve bellek boşaltılıyor…", "正在完成请求并释放内存…" },
+        ["dash.st.error"] = new[] { "Error: {0}", "خطأ: {0}", "Error: {0}", "Erreur : {0}", "Errore: {0}", "오류: {0}", "Ошибка: {0}", "Hata: {0}", "错误：{0}" },
+        ["dash.st.notWorking"] = new[] { "server not working", "الخادم لا يعمل", "el servidor no funciona", "le serveur ne fonctionne pas", "il server non funziona", "서버가 작동하지 않음", "сервер не работает", "sunucu çalışmıyor", "服务器未工作" },
+        ["dash.st.errorExit"] = new[] { "Process exit code: {0}. See the log for details.", "رمز خروج العملية: {0}. التفاصيل في السجل.", "Código de salida del proceso: {0}. Detalles en el registro.", "Code de sortie du processus : {0}. Détails dans le journal.", "Codice di uscita del processo: {0}. Dettagli nel registro.", "프로세스 종료 코드: {0}. 자세한 내용은 로그를 확인하세요.", "Код выхода процесса: {0}. Подробности — в журнале.", "Süreç çıkış kodu: {0}. Ayrıntılar günlükte.", "进程退出代码：{0}。详情见日志。" },
+        ["dash.st.seeLog"] = new[] { "See the log for details.", "التفاصيل في السجل.", "Detalles en el registro.", "Détails dans le journal.", "Dettagli nel registro.", "자세한 내용은 로그를 확인하세요.", "Подробности — в журнале.", "Ayrıntılar günlükte.", "详情见日志。" },
+        ["dash.st.loading"] = new[] { "Loading model… {0:0}%", "جارٍ تحميل النموذج… {0:0}%", "Cargando modelo… {0:0}%", "Chargement du modèle… {0:0}%", "Caricamento del modello… {0:0}%", "모델 로드 중… {0:0}%", "Загрузка модели… {0:0}%", "Model yükleniyor… {0:0}%", "正在加载模型… {0:0}%" },
+        ["dash.st.swap"] = new[] { "Switching {0} → {1} · {2} · {3:0} s", "التبديل {0} → {1} · {2} · {3:0} ث", "Cambiando {0} → {1} · {2} · {3:0} s", "Bascule {0} → {1} · {2} · {3:0} s", "Passaggio {0} → {1} · {2} · {3:0} s", "전환 {0} → {1} · {2} · {3:0}초", "Переключение {0} → {1} · {2} · {3:0} с", "Geçiş {0} → {1} · {2} · {3:0} sn", "切换 {0} → {1} · {2} · {3:0} 秒" },
+        ["dash.st.loadingModel"] = new[] { "Model {0} is loading…", "جارٍ تحميل النموذج {0}…", "Cargando el modelo {0}…", "Chargement du modèle {0}…", "Caricamento del modello {0}…", "모델 {0} 로드 중…", "Модель {0} загружается…", "{0} modeli yükleniyor…", "正在加载模型 {0}…" },
+        ["dash.st.paused"] = new[] { "Paused — new requests are rejected", "إيقاف مؤقت — تُرفض الطلبات الجديدة", "En pausa: se rechazan las nuevas solicitudes", "En pause — les nouvelles requêtes sont refusées", "In pausa: nuove richieste rifiutate", "일시 중지됨 — 새 요청이 거부됩니다", "Пауза — новые запросы отклоняются", "Duraklatıldı — yeni istekler reddediliyor", "已暂停——新请求将被拒绝" },
+        ["dash.st.pausedHint"] = new[] { "Click “Resume” to accept requests again.", "اضغط «استئناف» لقبول الطلبات مجددًا.", "Pulsa «Reanudar» para volver a aceptar solicitudes.", "Cliquez sur « Reprendre » pour accepter à nouveau les requêtes.", "Premi «Riprendi» per accettare di nuovo le richieste.", "‘다시 시작’을 눌러 요청 처리를 재개하세요.", "Нажмите «Продолжить», чтобы возобновить обслуживание запросов.", "İstekleri yeniden kabul etmek için ‘Devam et’e tıklayın.", "点击“继续”以恢复接受请求。" },
+        ["dash.st.asleep"] = new[] { "Model is asleep (VRAM freed)", "النموذج نائم (تم تحرير VRAM)", "Modelo suspendido (VRAM liberada)", "Modèle en veille (VRAM libérée)", "Modello in sospensione (VRAM liberata)", "모델 절전 중(VRAM 해제됨)", "Модель спит (VRAM освобождена)", "Model uykuda (VRAM boşaltıldı)", "模型休眠中（已释放 VRAM）" },
+        ["dash.st.asleepHint"] = new[] { "A request or “Wake up” will wake the model in a few seconds.", "طلب أو «إيقاظ» سينهض النموذج خلال ثوانٍ.", "Una solicitud o «Reactivar» despertará el modelo en unos segundos.", "Une requête ou « Réveiller » réveillera le modèle en quelques secondes.", "Una richiesta o «Riattiva» risveglierà il modello in pochi secondi.", "요청이나 ‘깨우기’로 몇 초 안에 모델을 깨울 수 있습니다.", "Запрос или «Проснуться» разбудит модель за несколько секунд.", "Bir istek veya ‘Uyandır’ modeli birkaç saniyede uyandırır.", "发起请求或点击“唤醒”，几秒内即可唤醒模型。" },
+        ["dash.st.reading"] = new[] { "Reading prompt…", "جارٍ قراءة الموجّه…", "Leyendo prompt…", "Lecture du prompt…", "Lettura del prompt…", "프롬프트 읽는 중…", "Чтение промпта…", "İstem okunuyor…", "正在读取提示词…" },
+        ["dash.st.readingHint"] = new[] { "Prompt {0} tok · {1:0.0} s", "الموجّه {0} رمز · {1:0.0} ث", "Prompt {0} tok · {1:0.0} s", "Prompt {0} tok · {1:0.0} s", "Prompt {0} tok · {1:0.0} s", "프롬프트 {0} 토큰 · {1:0.0}초", "Промпт {0} ток. · {1:0.0} с", "İstem {0} tok · {1:0.0} sn", "提示词 {0} tok · {1:0.0} 秒" },
+        ["dash.st.generating"] = new[] { "Generating · {0:0} tok/s", "جارٍ التوليد · {0:0} tok/s", "Generando · {0:0} tok/s", "Génération · {0:0} tok/s", "Generazione · {0:0} tok/s", "생성 중 · {0:0} tok/s", "Генерация · {0:0} tok/s", "Üretiliyor · {0:0} tok/s", "生成中 · {0:0} tok/s" },
+        ["dash.st.generatingHint"] = new[] { "Generated {0} tok · {1:0.0} s · prompt {2} tok", "توليد {0} رمز · {1:0.0} ث · الموجّه {2} رمز", "Generados {0} tok · {1:0.0} s · prompt {2} tok", "Généré {0} tok · {1:0.0} s · prompt {2} tok", "Generati {0} tok · {1:0.0} s · prompt {2} tok", "생성 {0} 토큰 · {1:0.0}초 · 프롬프트 {2} 토큰", "Сгенерировано {0} ток. · {1:0.0} с · промпт {2} ток.", "Üretilen {0} tok · {1:0.0} sn · istem {2} tok", "已生成 {0} tok · {1:0.0} 秒 · 提示词 {2} tok" },
+        ["dash.st.ready"] = new[] { "Ready", "جاهز", "Listo", "Prêt", "Pronto", "준비 완료", "Готов к работе", "Hazır", "就绪" },
+        ["dash.st.ctxSuffix"] = new[] { " · context {0:N0} tok", " · السياق {0:N0} رمز", " · contexto {0:N0} tok", " · contexte {0:N0} tok", " · contesto {0:N0} tok", " · 컨텍스트 {0:N0} 토큰", " · контекст {0:N0} ток.", " · bağlam {0:N0} tok", " · 上下文 {0:N0} tok" },
+
+        // ---------- дашборд: модель ----------
+        ["dash.model.caption"] = new[] { "ACTIVE MODEL", "النموذج النشط", "MODELO ACTIVO", "MODÈLE ACTIF", "MODELLO ATTIVO", "활성 모델", "АКТИВНАЯ МОДЕЛЬ", "ETKİN MODEL", "当前模型" },
+        ["dash.model.switch"] = new[] { "Switch", "تبديل", "Cambiar", "Basculer", "Cambia", "전환", "Переключить", "Değiştir", "切换" },
+        ["dash.model.unload"] = new[] { "Unload", "تفريغ", "Descargar", "Décharger", "Scarica", "내리기", "Выгрузить", "Boşalt", "卸载" },
+        ["dash.model.pause"] = new[] { "Pause", "إيقاف مؤقت", "Pausa", "Pause", "Pausa", "일시 중지", "Пауза", "Duraklat", "暂停" },
+        ["dash.model.resume"] = new[] { "Resume", "استئناف", "Reanudar", "Reprendre", "Riprendi", "다시 시작", "Продолжить", "Devam et", "继续" },
+        ["dash.model.restartNote"] = new[] { "config changes apply after restart", "تُطبَّق تغييرات الإعدادات بعد إعادة التشغيل", "los cambios de configuración se aplican tras reiniciar", "les modifications de configuration s'appliquent après redémarrage", "le modifiche alla configurazione si applicano dopo il riavvio", "구성 변경은 재시작 후 적용됩니다", "изменения конфига применяются после перезапуска", "yapılandırma değişiklikleri yeniden başlatmadan sonra uygulanır", "配置更改在重启后生效" },
+
+        // ---------- дашборд: плитки ----------
+        ["dash.tile.gpuSub"] = new[] { "{0}°C · {1:0} W · limit {2:0} W", "{0}°C · {1:0} واط · الحد {2:0} واط", "{0}°C · {1:0} W · límite {2:0} W", "{0}°C · {1:0} W · limite {2:0} W", "{0}°C · {1:0} W · limite {2:0} W", "{0}°C · {1:0} W · 한도 {2:0} W", "{0}°C · {1:0} Вт · лимит {2:0} Вт", "{0}°C · {1:0} W · sınır {2:0} W", "{0}°C · {1:0} W · 上限 {2:0} W" },
+        ["dash.tile.waiting"] = new[] { "waiting for data…", "بانتظار البيانات…", "esperando datos…", "en attente de données…", "in attesa di dati…", "데이터 기다리는 중…", "ожидание данных…", "veri bekleniyor…", "等待数据…" },
+        ["dash.tile.noSmi"] = new[] { "nvidia-smi not found", "لم يُعثر على nvidia-smi", "nvidia-smi no encontrado", "nvidia-smi introuvable", "nvidia-smi non trovato", "nvidia-smi를 찾을 수 없음", "nvidia-smi не найден", "nvidia-smi bulunamadı", "未找到 nvidia-smi" },
+        ["dash.tile.vram"] = new[] { "VRAM", "ذاكرة الفيديو", "Memoria de vídeo", "Mémoire vidéo", "Memoria video", "비디오 메모리", "Видеопамять", "VRAM", "显存" },
+        ["dash.tile.ram"] = new[] { "RAM", "الذاكرة", "RAM", "RAM", "RAM", "RAM", "ОЗУ", "RAM", "内存" },
+        ["dash.tile.gibValue"] = new[] { "{0:0.0} GiB", "{0:0.0} GiB", "{0:0.0} GiB", "{0:0.0} GiB", "{0:0.0} GiB", "{0:0.0} GiB", "{0:0.0} ГиБ", "{0:0.0} GiB", "{0:0.0} GiB" },
+        ["dash.tile.ofTotal"] = new[] { "of {0:0.0} GiB", "من {0:0.0} GiB", "de {0:0.0} GiB", "sur {0:0.0} GiB", "di {0:0.0} GiB", "/ {0:0.0} GiB", "из {0:0.0} ГиБ", "/ {0:0.0} GiB", "共 {0:0.0} GiB" },
+        ["dash.tile.noData"] = new[] { "no data", "لا توجد بيانات", "sin datos", "aucune donnée", "nessun dato", "데이터 없음", "нет данных", "veri yok", "无数据" },
+        ["dash.tile.speed"] = new[] { "Speed", "السرعة", "Velocidad", "Vitesse", "Velocità", "속도", "Скорость", "Hız", "速度" },
+        ["dash.tile.tokS"] = new[] { "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s", "{0:0} tok/s" },
+        ["dash.tile.readingPrompt"] = new[] { "reading prompt", "قراءة الموجّه", "leyendo prompt", "lecture du prompt", "lettura del prompt", "프롬프트 읽기", "чтение промпта", "istem okuma", "读取提示词" },
+        ["dash.tile.generating"] = new[] { "generating", "توليد", "generando", "génération", "generazione", "생성", "генерация", "üretim", "生成" },
+        ["dash.tile.idle"] = new[] { "idle", "خامل", "inactivo", "inactif", "inattivo", "유휴", "простой", "boşta", "空闲" },
+        ["dash.tile.request"] = new[] { "Request", "الطلب", "Solicitud", "Requête", "Richiesta", "요청", "Запрос", "İstek", "请求" },
+        ["dash.tile.reading"] = new[] { "reading", "قراءة", "leyendo", "lecture", "lettura", "읽기", "чтение", "okuma", "读取" },
+        ["dash.tile.tokens"] = new[] { "{0} tok", "{0} رمز", "{0} tok", "{0} tok", "{0} tok", "{0} 토큰", "{0} ток.", "{0} tok", "{0} tok" },
+        ["dash.tile.reqSub"] = new[] { "{0:0.0} s · prompt {1} tok", "{0:0.0} ث · الموجّه {1} رمز", "{0:0.0} s · prompt {1} tok", "{0:0.0} s · prompt {1} tok", "{0:0.0} s · prompt {1} tok", "{0:0.0}초 · 프롬프트 {1} 토큰", "{0:0.0} с · промпт {1} ток.", "{0:0.0} sn · istem {1} tok", "{0:0.0} 秒 · 提示词 {1} tok" },
+        ["dash.tile.noRequests"] = new[] { "no active requests", "لا توجد طلبات نشطة", "no hay solicitudes activas", "aucune requête active", "nessuna richiesta attiva", "활성 요청 없음", "нет активных запросов", "etkin istek yok", "没有活动请求" },
+        ["dash.tile.server"] = new[] { "Server", "الخادم", "Servidor", "Serveur", "Server", "서버", "Сервер", "Sunucu", "服务器" },
+        ["dash.tile.online"] = new[] { "online", "متصل", "en línea", "en ligne", "online", "온라인", "онлайн", "çevrimiçi", "在线" },
+        ["dash.tile.starting"] = new[] { "starting…", "جارٍ التشغيل…", "iniciando…", "démarrage…", "avvio…", "시작 중…", "запуск…", "başlatılıyor…", "启动中…" },
+        ["dash.tile.procStarted"] = new[] { "process started", "بدأت العملية", "proceso iniciado", "processus lancé", "processo avviato", "프로세스 시작됨", "процесс запущен", "süreç başlatıldı", "进程已启动" },
+        ["dash.tile.offline"] = new[] { "offline", "غير متصل", "sin conexión", "hors ligne", "offline", "오프라인", "офлайн", "çevrimdışı", "离线" },
+        ["dash.up.hm"] = new[] { "{0} h {1} min", "{0} س {1} د", "{0} h {1} min", "{0} h {1} min", "{0} h {1} min", "{0}시간 {1}분", "{0} ч {1} мин", "{0} sa {1} dk", "{0} 小时 {1} 分" },
+        ["dash.up.ms"] = new[] { "{0} min {1} s", "{0} د {1} ث", "{0} min {1} s", "{0} min {1} s", "{0} min {1} s", "{0}분 {1}초", "{0} мин {1} с", "{0} dk {1} sn", "{0} 分 {1} 秒" },
+        ["dash.up.s"] = new[] { "{0} s", "{0} ث", "{0} s", "{0} s", "{0} s", "{0}초", "{0} с", "{0} sn", "{0} 秒" },
+        ["dash.log.caption"] = new[] { "LOG", "السجل", "REGISTRO", "JOURNAL", "REGISTRO", "로그", "ЖУРНАЛ", "GÜNLÜK", "日志" },
+        ["dash.log.open"] = new[] { "open", "فتح", "abrir", "ouvrir", "apri", "열기", "открыть", "aç", "打开" },
+        ["dash.err.startTitle"] = new[] { "Failed to start the server", "تعذّر تشغيل الخادم", "No se pudo iniciar el servidor", "Impossible de démarrer le serveur", "Impossibile avviare il server", "서버를 시작하지 못했습니다", "Не удалось запустить сервер", "Sunucu başlatılamadı", "启动服务器失败" },
+        ["dash.err.action"] = new[] { "Action failed", "فشل الإجراء", "Acción no realizada", "Action échouée", "Azione non riuscita", "작업 실패", "Действие не выполнено", "İşlem başarısız", "操作失败" },
+        ["dash.err.sleepUnsupported"] = new[] { "Model sleep is not supported on this platform (Linux only).", "نوم النموذج غير مدعوم على هذه المنصة (Linux فقط).", "La suspensión del modelo no es compatible con esta plataforma (solo Linux).", "La mise en veille du modèle n'est pas prise en charge sur cette plateforme (Linux uniquement).", "La sospensione del modello non è supportata su questa piattaforma (solo Linux).", "이 플랫폼에서는 모델 절전이 지원되지 않습니다(Linux 전용).", "Сон модели не поддерживается на этой платформе (только Linux).", "Model uykusu bu platformda desteklenmiyor (yalnızca Linux).", "此平台不支持模型休眠（仅限 Linux）。" },
+    };
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pai Basalt Tray
+Comment=Tray controller for the Basalt-RTX40 LLM server
+Exec=PaiBasaltTray
+Icon=pai-basalt-tray
+Terminal=false
+Categories=Utility;
+StartupNotify=false
