@@ -474,6 +474,7 @@ public sealed class TrayApp
 
     public void OnWizardFinished(bool startServer)
     {
+        try { if (!string.IsNullOrWhiteSpace(Settings.ModelsDir)) Directory.CreateDirectory(Settings.ModelsDir); } catch { }
         Settings.FirstRunDone = true;
         Settings.Save();
         ReloadConfig();
@@ -550,15 +551,33 @@ public sealed class TrayApp
         var asset = rel.Asset ?? throw new Exception(L.T("upd.err.noAsset"));
         var archivePath = Path.Combine(Path.GetTempPath(), "PaiBasaltTray", "updates", asset.Name);
         await Updater.DownloadAsync(asset, archivePath, progress, ct);
-        return await Updater.ExtractAsync(archivePath, parentDir, progress, ct);
+        var newDir = await Updater.ExtractAsync(archivePath, parentDir, progress, ct);
+        // FFmpeg, скачанный заранее (до установки Basalt), кладём в bin нового сервера
+        if (Platform.IsWindows)
+        {
+            try { Ffmpeg.CopyStagedTo(Path.Combine(newDir, "bin")); } catch { }
+        }
+        return newDir;
     }
 
-    /// <summary>Полный цикл обновления: остановка → загрузка → распаковка → перенос настроек → переключение → запуск.</summary>
-    public async Task<string> InstallUpdateAsync(ReleaseInfo rel, IProgress<UpdateProgress> progress, bool deleteOld, bool restartServer, CancellationToken ct)
+    /// <summary>
+    /// Полный цикл обновления или первой установки: остановка → загрузка → распаковка → перенос настроек → переключение → запуск.
+    /// Если Basalt ещё не установлен, архив распаковывается в installParent (или рядом с настроенной папкой / в папку по умолчанию).
+    /// </summary>
+    public async Task<string> InstallUpdateAsync(ReleaseInfo rel, IProgress<UpdateProgress> progress, bool deleteOld, bool restartServer, CancellationToken ct, string? installParent = null)
     {
         if (rel.Asset == null) throw new Exception(L.T("upd.err.noAsset"));
         var oldDir = Settings.ServerDir.TrimEnd('\\', '/');
-        var parent = Path.GetDirectoryName(oldDir) ?? throw new Exception(L.T("upd.err.badDir"));
+        bool hasOld = oldDir.Length > 0 && File.Exists(Platform.BasaltExePath(oldDir));
+        string parent;
+        if (hasOld)
+            parent = Path.GetDirectoryName(oldDir) ?? throw new Exception(L.T("upd.err.badDir"));
+        else if (!string.IsNullOrWhiteSpace(installParent))
+            parent = installParent!.Trim();
+        else if (oldDir.Length > 0 && Path.GetDirectoryName(oldDir) is { Length: > 0 } oldParent)
+            parent = oldParent;
+        else
+            parent = Platform.DefaultInstallParentDir;
         bool wasRunning = Server.Snapshot.HttpUp || Server.Snapshot.Phase is ServerPhase.Running or ServerPhase.Starting;
         bool stopped = false;
         try
@@ -572,41 +591,48 @@ public sealed class TrayApp
 
             var newDir = await DownloadAndExtractReleaseAsync(rel, parent, progress, ct);
 
-            progress.Report(new UpdateProgress { Stage = "migrate", Percent = -1, Message = L.T("updprog.migrate") });
-            foreach (var file in new[] { "basalt_config.json", "basalt-key.txt" })
+            if (hasOld)
             {
-                var src = Path.Combine(oldDir, file);
-                var dst = Path.Combine(newDir, file);
-                if (File.Exists(src) && !File.Exists(dst)) File.Copy(src, dst);
-            }
-            try
-            {
-                foreach (var t in Directory.GetFiles(oldDir, "basalt_config.totals*.json"))
-                    File.Copy(t, Path.Combine(newDir, Path.GetFileName(t)), overwrite: true);
-            }
-            catch { }
-            // пользовательские файлы в bin (например, DLL FFmpeg на Windows), которых нет в новом релизе
-            try
-            {
-                var oldBin = Path.Combine(oldDir, "bin");
-                var newBin = Path.Combine(newDir, "bin");
-                if (Directory.Exists(oldBin) && Directory.Exists(newBin))
+                progress.Report(new UpdateProgress { Stage = "migrate", Percent = -1, Message = L.T("updprog.migrate") });
+                foreach (var file in new[] { "basalt_config.json", "basalt-key.txt" })
                 {
-                    foreach (var f in Directory.GetFiles(oldBin))
+                    var src = Path.Combine(oldDir, file);
+                    var dst = Path.Combine(newDir, file);
+                    if (File.Exists(src) && !File.Exists(dst)) File.Copy(src, dst);
+                }
+                try
+                {
+                    foreach (var t in Directory.GetFiles(oldDir, "basalt_config.totals*.json"))
+                        File.Copy(t, Path.Combine(newDir, Path.GetFileName(t)), overwrite: true);
+                }
+                catch { }
+                // пользовательские файлы в bin (например, DLL FFmpeg на Windows), которых нет в новом релизе
+                try
+                {
+                    var oldBin = Path.Combine(oldDir, "bin");
+                    var newBin = Path.Combine(newDir, "bin");
+                    if (Directory.Exists(oldBin) && Directory.Exists(newBin))
                     {
-                        var dst = Path.Combine(newBin, Path.GetFileName(f));
-                        if (!File.Exists(dst)) File.Copy(f, dst);
+                        foreach (var f in Directory.GetFiles(oldBin))
+                        {
+                            var dst = Path.Combine(newBin, Path.GetFileName(f));
+                            if (!File.Exists(dst)) File.Copy(f, dst);
+                        }
                     }
                 }
+                catch { }
             }
-            catch { }
             try { WriteStartScript(newDir); } catch { }
 
             string? warn = null;
             try
             {
-                var (ok, errors, _) = await BasaltCli.ConfigCheckAsync(newDir, Settings.EffectivePythonDir(), Path.Combine(newDir, "basalt_config.json"));
-                if (!ok && errors.Length > 0) warn = L.T("updprog.cfgCheck", string.Join("; ", errors));
+                var cfgPath = Path.Combine(newDir, "basalt_config.json");
+                if (File.Exists(cfgPath))
+                {
+                    var (ok, errors, _) = await BasaltCli.ConfigCheckAsync(newDir, Settings.EffectivePythonDir(), cfgPath);
+                    if (!ok && errors.Length > 0) warn = L.T("updprog.cfgCheck", string.Join("; ", errors));
+                }
             }
             catch { }
 
@@ -614,7 +640,7 @@ public sealed class TrayApp
             Settings.Save();
             ReloadConfig();
 
-            if (stopped && restartServer)
+            if (hasOld && stopped && restartServer)
             {
                 progress.Report(new UpdateProgress { Stage = "restart", Percent = -1, Message = L.T("updprog.restart") });
                 var r = await Server.StartAsync();
@@ -622,13 +648,13 @@ public sealed class TrayApp
             }
 
             string? oldDeleteError = null;
-            if (deleteOld && !string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase))
+            if (hasOld && deleteOld && !string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase))
             {
                 try { Directory.Delete(oldDir, recursive: true); }
                 catch (Exception ex) { oldDeleteError = L.T("updprog.deleteOldFailed", ex.Message); }
             }
 
-            var msg = L.T("updprog.done", rel.Version, newDir);
+            var msg = hasOld ? L.T("updprog.done", rel.Version, newDir) : L.T("updprog.doneInstall", rel.Version, newDir);
             if (warn != null) msg += "\n\n" + L.T("updprog.warnPrefix") + warn;
             if (oldDeleteError != null) msg += "\n\n" + oldDeleteError;
             return msg;

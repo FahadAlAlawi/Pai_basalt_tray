@@ -306,6 +306,8 @@ public sealed class SettingsPage : PageBase
             s.LogPath = (_inLog.Text ?? "").Trim();
             s.ApplyAutoStart();
             s.Save();
+            // папка моделей могла быть указана вручную — создаём, если её ещё нет
+            try { if (s.ModelsDir.Length > 0 && !Directory.Exists(s.ModelsDir)) Directory.CreateDirectory(s.ModelsDir); } catch { }
 
             // API-ключ
             var keyText = (_inKey.Text ?? "").Trim();

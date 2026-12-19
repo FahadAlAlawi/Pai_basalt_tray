@@ -53,6 +53,9 @@ public static class Platform
             : new[] { Path.Combine(HomeDir, "models"), "/models" };
         foreach (var c in candidates)
             if (Directory.Exists(c)) return c;
+        // диска D: нет (или папок ещё нет) — не предлагаем несуществующий диск
+        if (IsWindows && !Directory.Exists(@"D:\"))
+            return Path.Combine(HomeDir, "models");
         return candidates[0];
     }
 

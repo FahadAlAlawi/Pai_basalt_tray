@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
-using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using AEllipse = Avalonia.Controls.Shapes.Ellipse;
@@ -178,6 +176,7 @@ public sealed class SetupWindow : Window
             }
         }
         catch { }
+        try { if (_modelsDir.Length > 0) Directory.CreateDirectory(_modelsDir); } catch { }
         _app.Settings.FirstRunDone = true;
         _app.Settings.Save();
         _finished = true;
@@ -298,27 +297,33 @@ public sealed class SetupWindow : Window
             if (gpuName != null) _rowGpu.SetOk(L.T("check.gpuOk", gpuName));
             else _rowGpu.SetProblem(L.T("check.gpuMissing"), warning: true);
 
-            // --- Python ---
+            // --- Python (Basalt-RTX40 требует 3.12+) ---
             var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
             var pyVer = pyDir.Length > 0 ? Platform.GetPythonVersion(pyDir) : null;
-            if (pyVer != null)
+            if (pyVer != null && !IsPython312Plus(pyVer))
             {
-                var major = pyVer.Split('.')[0];
-                if (int.TryParse(major, out var mj) && mj >= 3)
+                // возможно, в системе есть другой, более новый Python
+                var alt = Platform.DetectPythonDir() ?? "";
+                if (alt.Length > 0 && !string.Equals(alt, pyDir, StringComparison.OrdinalIgnoreCase))
                 {
-                    _pythonDir = pyDir;
-                    _rowPython.SetOk(L.T("check.pythonOk", pyVer, pyDir));
+                    var altVer = Platform.GetPythonVersion(alt);
+                    if (altVer != null && IsPython312Plus(altVer)) { pyDir = alt; pyVer = altVer; }
                 }
-                else _rowPython.SetProblem(L.T("check.pythonOld", pyVer));
             }
-            else if (pyVer != null) _rowPython.SetProblem(L.T("check.pythonOld", pyVer));
+            if (pyVer != null && IsPython312Plus(pyVer))
+            {
+                _pythonDir = pyDir;
+                _rowPython.SetOk(L.T("check.pythonOk", pyVer, pyDir));
+            }
+            else if (pyVer != null)
+            {
+                _rowPython.SetProblem(L.T("check.pythonOld", pyVer));
+                AddPythonInstallActions(_rowPython);
+            }
             else
             {
                 _rowPython.SetProblem(L.T("check.pythonMissing"));
-                if (Platform.IsWindows)
-                    _rowPython.Actions.Children.Add(Ui.LinkBtn(L.T("check.pythonOpen"), () => _app.OpenUrl("https://www.python.org/downloads/")));
-                else
-                    _rowPython.Actions.Children.Add(Ui.Small("sudo apt install python3  /  sudo dnf install python3"));
+                AddPythonInstallActions(_rowPython);
             }
 
             // --- Basalt ---
@@ -328,20 +333,68 @@ public sealed class SetupWindow : Window
             await CheckFfmpegAsync();
 
             // --- модели ---
-            if (string.IsNullOrWhiteSpace(_modelsDir)) _modelsDir = Platform.DefaultModelsDir();
-            int count = 0;
-            try
-            {
-                if (Directory.Exists(_modelsDir)) count = Directory.EnumerateFiles(_modelsDir, "*.basalt").Count();
-            }
-            catch { }
-            if (count > 0) _rowModels.SetOk(L.T("check.modelsOk", _modelsDir, count));
-            else _rowModels.SetOptional(L.T("check.modelsEmpty", _modelsDir));
+            CheckModels();
         }
         finally
         {
             _checking = false;
         }
+    }
+
+    private static bool IsPython312Plus(string ver)
+    {
+        var parts = ver.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            && int.TryParse(parts[0], out var maj)
+            && int.TryParse(parts[1], out var min)
+            && (maj > 3 || (maj == 3 && min >= 12));
+    }
+
+    private void AddPythonInstallActions(CheckRowUi row)
+    {
+        if (Platform.IsWindows)
+            row.Actions.Children.Add(Ui.LinkBtn(L.T("check.pythonOpen"), () => _app.OpenUrl("https://www.python.org/downloads/")));
+        else
+            row.Actions.Children.Add(Ui.Small("sudo apt install python3  /  sudo dnf install python3"));
+    }
+
+    private void CheckModels()
+    {
+        _rowModels.Actions.Children.Clear();
+        if (string.IsNullOrWhiteSpace(_modelsDir)) _modelsDir = Platform.DefaultModelsDir();
+        bool exists = false;
+        int count = 0;
+        try
+        {
+            exists = Directory.Exists(_modelsDir);
+            if (exists) count = Directory.EnumerateFiles(_modelsDir, "*.basalt").Count();
+        }
+        catch { }
+        if (count > 0) _rowModels.SetOk(L.T("check.modelsOk", _modelsDir, count));
+        else if (!exists) _rowModels.SetOptional(L.T("check.modelsMissing", _modelsDir));
+        else _rowModels.SetOptional(L.T("check.modelsEmpty", _modelsDir));
+
+        if (!exists)
+            _rowModels.Actions.Children.Add(Ui.Btn(L.T("check.modelsCreate"), "btn", CreateModelsDir));
+        _rowModels.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () =>
+        {
+            var p = await PickFolderAsync(_modelsDir);
+            if (p != null) { _modelsDir = p; CheckModels(); }
+        }));
+    }
+
+    private void CreateModelsDir()
+    {
+        try
+        {
+            Directory.CreateDirectory(_modelsDir);
+        }
+        catch (Exception ex)
+        {
+            _rowModels.SetProblem(L.T("setup.err", ex.Message));
+            return;
+        }
+        CheckModels();
     }
 
     private async Task<string?> GetGpuNameAsync()
@@ -371,6 +424,7 @@ public sealed class SetupWindow : Window
 
     private async Task CheckBasaltAsync()
     {
+        _rowBasalt.Actions.Children.Clear();
         var dir = _app.Settings.ServerDir;
         if (string.IsNullOrEmpty(dir) || !File.Exists(Platform.BasaltExePath(dir)))
         {
@@ -387,9 +441,15 @@ public sealed class SetupWindow : Window
             _rowBasalt.SetOk(L.T("check.basaltOk", _app.Settings.Version, dir));
             return;
         }
-        _rowBasalt.SetProblem(L.T("check.basaltMissing"));
-        _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("check.basaltDownload"), async () => await DownloadBasaltAsync()));
-        _rowBasalt.Actions.Children.Add(Ui.Small("→ " + _installParent));
+        _rowBasalt.SetProblem(L.T("check.basaltMissing") + "\n" + L.T("setup.installTo", _installParent));
+        _rowBasalt.Actions.Children.Add(Ui.PrimaryBtn(L.T("check.basaltDownload"), async () => await DownloadBasaltAsync()));
+        _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () =>
+        {
+            var p = await PickFolderAsync(_installParent);
+            if (p == null) return;
+            _installParent = p;
+            await CheckBasaltAsync();
+        }));
     }
 
     private async Task DownloadBasaltAsync()
@@ -416,6 +476,7 @@ public sealed class SetupWindow : Window
         catch (Exception ex)
         {
             _rowBasalt.SetProblem(L.T("setup.err", ex.Message));
+            _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("check.basaltDownload"), async () => await DownloadBasaltAsync()));
         }
     }
 
@@ -435,26 +496,21 @@ public sealed class SetupWindow : Window
         }
         var dir = _app.Settings.ServerDir;
         var bin = string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, "bin");
-        bool ok = false;
-        if (bin.Length > 0 && Directory.Exists(bin))
+        bool hasServer = bin.Length > 0 && File.Exists(Platform.BasaltExePath(dir));
+        if (hasServer)
         {
-            try
-            {
-                var files = Directory.GetFiles(bin, "*.dll").Select(Path.GetFileName).ToList();
-                ok = files.Any(f => f != null && f.StartsWith("avformat", StringComparison.OrdinalIgnoreCase))
-                    && files.Any(f => f != null && f.StartsWith("avcodec", StringComparison.OrdinalIgnoreCase));
-            }
-            catch { }
+            if (Ffmpeg.HasDlls(bin)) { _rowFfmpeg.SetOk(L.T("check.ffmpegOk")); return; }
+            // уже скачанный заранее FFmpeg — переносим в bin сервера
+            if (Ffmpeg.CopyStagedTo(bin)) { _rowFfmpeg.SetOk(L.T("check.ffmpegOk")); return; }
         }
-        if (ok) _rowFfmpeg.SetOk(L.T("check.ffmpegOk"));
-        else
+        if (Ffmpeg.HasDlls(Ffmpeg.StagingDir))
         {
-            _rowFfmpeg.SetOptional(L.T("check.ffmpegMissing"));
-            if (bin.Length > 0 && File.Exists(_app.Settings.ExePath))
-                _rowFfmpeg.Actions.Children.Add(Ui.LinkBtn(L.T("check.ffmpegInstall"), async () => await DownloadFfmpegAsync(bin!)));
-            else
-                _rowFfmpeg.Actions.Children.Add(Ui.Small(L.T("check.ffmpegNeedBasalt")));
+            _rowFfmpeg.SetOk(L.T("check.ffmpegStaged"));
+            return;
         }
+        _rowFfmpeg.SetOptional(L.T("check.ffmpegMissing"));
+        // кнопка доступна всегда: если папки Basalt ещё нет, DLL подождут в staging и переедут в bin при установке сервера
+        _rowFfmpeg.Actions.Children.Add(Ui.Btn(L.T("check.ffmpegInstall"), "btn", async () => await DownloadFfmpegAsync()));
         await Task.CompletedTask;
     }
 
@@ -472,75 +528,25 @@ public sealed class SetupWindow : Window
         return null;
     }
 
-    private async Task DownloadFfmpegAsync(string binDir)
+    private async Task DownloadFfmpegAsync()
     {
         try
         {
             _rowFfmpeg.Actions.Children.Clear();
             _rowFfmpeg.SetWork(L.T("check.ffmpegWorking"));
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest");
-            req.Headers.UserAgent.ParseAdd("PaiBasaltTray/1.0");
-            req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var resp = await _app.Http.SendAsync(req);
-            if (!resp.IsSuccessStatusCode) throw new Exception($"GitHub API: HTTP {(int)resp.StatusCode}");
-            var node = JsonNode.Parse(await resp.Content.ReadAsStringAsync()) as JsonObject;
-            string url = "", name = "";
-            if (node?["assets"] is JsonArray arr)
+            await Ffmpeg.DownloadAsync(_app.Http, Ffmpeg.StagingDir, info =>
             {
-                foreach (var a in arr.OfType<JsonObject>())
-                {
-                    var n = J.S(a["name"]) ?? "";
-                    if (n.EndsWith("win64-lgpl-shared.zip", StringComparison.OrdinalIgnoreCase))
-                    {
-                        url = J.S(a["browser_download_url"]) ?? "";
-                        name = n;
-                        break;
-                    }
-                }
-            }
-            if (url.Length == 0) throw new Exception("FFmpeg asset not found");
-            var tmpZip = Path.Combine(Path.GetTempPath(), "PaiBasaltTray", name);
-            Directory.CreateDirectory(Path.GetDirectoryName(tmpZip)!);
-            using (var r2 = await _app.Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-            {
-                r2.EnsureSuccessStatusCode();
-                var total = r2.Content.Headers.ContentLength ?? 0;
-                await using var src = await r2.Content.ReadAsStreamAsync();
-                await using var fs = File.Create(tmpZip);
-                var buf = new byte[1 << 20];
-                long got = 0;
-                int n;
-                var sw = Stopwatch.StartNew();
-                long last = 0;
-                while ((n = await src.ReadAsync(buf)) > 0)
-                {
-                    await fs.WriteAsync(buf.AsMemory(0, n));
-                    got += n;
-                    if (sw.ElapsedMilliseconds - last > 250)
-                    {
-                        last = sw.ElapsedMilliseconds;
-                        _rowFfmpeg.SetWork(L.T("check.ffmpegWorking") + $" {ModelStore.FormatBytes(got)}" + (total > 0 ? " / " + ModelStore.FormatBytes(total) : ""));
-                    }
-                }
-            }
-            Directory.CreateDirectory(binDir);
-            using (var zip = ZipFile.OpenRead(tmpZip))
-            {
-                foreach (var e in zip.Entries)
-                {
-                    var full = e.FullName.Replace('\\', '/');
-                    if (!full.Contains("/bin/") || !full.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
-                    var fileName = Path.GetFileName(full);
-                    if (!(fileName.StartsWith("av", StringComparison.OrdinalIgnoreCase) || fileName.StartsWith("sw", StringComparison.OrdinalIgnoreCase))) continue;
-                    e.ExtractToFile(Path.Combine(binDir, fileName), overwrite: true);
-                }
-            }
-            try { File.Delete(tmpZip); } catch { }
-            _rowFfmpeg.SetOk(L.T("check.ffmpegDone"));
+                Dispatcher.UIThread.Post(() => _rowFfmpeg.SetWork(L.T("check.ffmpegWorking") + " " + info));
+            });
+            var dir = _app.Settings.ServerDir;
+            bool copied = !string.IsNullOrEmpty(dir) && File.Exists(Platform.BasaltExePath(dir))
+                && Ffmpeg.CopyStagedTo(Path.Combine(dir, "bin"));
+            _rowFfmpeg.SetOk(copied ? L.T("check.ffmpegOk") : L.T("check.ffmpegStaged"));
         }
         catch (Exception ex)
         {
             _rowFfmpeg.SetProblem(L.T("setup.err", ex.Message));
+            _rowFfmpeg.Actions.Children.Add(Ui.Btn(L.T("check.ffmpegInstall"), "btn", async () => await DownloadFfmpegAsync()));
         }
     }
 

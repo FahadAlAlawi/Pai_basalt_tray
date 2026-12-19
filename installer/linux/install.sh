@@ -55,6 +55,26 @@ if [ ! -f "$SRC_DIR/$APP_BIN" ]; then
   exit 1
 fi
 
+# Runtime libraries used by the tray UI (Avalonia / .NET). Without libicu the app refuses to start.
+LDCONFIG="$(command -v ldconfig 2>/dev/null || true)"
+if [ -z "$LDCONFIG" ] && [ -x /sbin/ldconfig ]; then LDCONFIG=/sbin/ldconfig; fi
+if [ -n "$LDCONFIG" ]; then
+  MISSING_LIBS=""
+  for lib in libicuuc.so libX11.so.6 libICE.so.6 libSM.so.6 libfontconfig.so.1; do
+    if ! "$LDCONFIG" -p 2>/dev/null | grep -q "$lib"; then
+      MISSING_LIBS="$MISSING_LIBS $lib"
+    fi
+  done
+  if [ -n "$MISSING_LIBS" ]; then
+    echo "Warning: missing runtime libraries:$MISSING_LIBS"
+    echo "  The tray will not start without them. Install them with:"
+    echo "    Debian/Ubuntu: sudo apt install libicu-dev libx11-6 libice6 libsm6 libfontconfig1"
+    echo "    Fedora:        sudo dnf install libicu libX11 libICE libSM fontconfig"
+    echo "    Arch:          sudo pacman -S icu libx11 libice libsm fontconfig"
+    echo
+  fi
+fi
+
 echo "Installing $APP_NAME..."
 mkdir -p "$BIN_DIR" "$APP_DIR" "$ICON_DIR" "$APPS_DIR"
 cp -f "$SRC_DIR/$APP_BIN" "$APP_DIR/$APP_BIN"
@@ -85,6 +105,7 @@ echo
 echo "Run 'Pai Basalt Tray' from the applications menu or: $BIN_DIR/$APP_BIN"
 echo
 echo "Hints for a full setup:"
+echo "  • Runtime libraries for the tray UI: sudo apt install libicu-dev libx11-6 libice6 libsm6 libfontconfig1"
 echo "  • NVIDIA RTX 40-series GPU + driver (nvidia-smi must work)."
 echo "  • python3 >= 3.12 (e.g. sudo apt install python3)."
 echo "  • ffmpeg (optional, video input): sudo apt install ffmpeg."

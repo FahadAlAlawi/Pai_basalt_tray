@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
 namespace PaiBasaltTray.UI;
@@ -110,8 +111,11 @@ public sealed class UpdatesPage : PageBase
     private void RefreshLabels()
     {
         var installed = App.Settings.Version;
-        Ui.SetText(_lblInstalled, L.T("upd.installed", string.IsNullOrEmpty(installed) ? "?" : installed));
-        Ui.SetText(_lblDir, L.T("upd.dir", App.Settings.ServerDir));
+        bool hasServer = !string.IsNullOrEmpty(App.Settings.ServerDir) && File.Exists(App.Settings.ExePath);
+        Ui.SetText(_lblInstalled, string.IsNullOrEmpty(installed)
+            ? (hasServer ? L.T("upd.installed", "?") : L.T("upd.notInstalled"))
+            : L.T("upd.installed", installed));
+        Ui.SetText(_lblDir, string.IsNullOrEmpty(App.Settings.ServerDir) ? "" : L.T("upd.dir", App.Settings.ServerDir));
 
         var rel = App.Updater.Latest;
         if (rel == null)
@@ -129,12 +133,30 @@ public sealed class UpdatesPage : PageBase
         if (rel.Asset == null)
             Ui.SetText(_lblStatus, L.T("upd.noAsset"));
         else if (Updater.IsNewer(rel.Version, installed))
-            Ui.SetText(_lblStatus, L.T("upd.available", string.IsNullOrEmpty(installed) ? "?" : installed, rel.Version, rel.Asset.Name, ModelStore.FormatBytes(rel.Asset.Size)));
+            Ui.SetText(_lblStatus, string.IsNullOrEmpty(installed)
+                ? L.T("upd.availableNew", rel.Version, rel.Asset.Name, ModelStore.FormatBytes(rel.Asset.Size))
+                : L.T("upd.available", installed, rel.Version, rel.Asset.Name, ModelStore.FormatBytes(rel.Asset.Size)));
         else
             Ui.SetText(_lblStatus, L.T("upd.latestInstalled"));
 
         if (!string.IsNullOrEmpty(rel.Body))
             _txtNotes.Text = rel.Body.Replace("\r\n", "\n");
+    }
+
+    private async Task<string?> PickFolderAsync(string title, string initial)
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage == null) return null;
+        IStorageFolder? start = null;
+        try { if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial)) start = await storage.TryGetFolderFromPathAsync(initial); } catch { }
+        var res = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = start,
+        });
+        if (res.Count == 0) return null;
+        return res[0].TryGetLocalPath() ?? res[0].Path.LocalPath;
     }
 
     private async Task CheckAsync()
@@ -171,10 +193,24 @@ public sealed class UpdatesPage : PageBase
             return;
         }
         var asset = rel.Asset;
-        var parent = Path.GetDirectoryName(App.Settings.ServerDir.TrimEnd('\\', '/')) ?? "";
-        var ok = await App.ConfirmAsync(L.T("upd.confirmTitle"),
-            L.T("upd.confirm", rel.Version, asset.Name, ModelStore.FormatBytes(asset.Size), parent, App.Settings.ServerDir));
-        if (!ok) return;
+        bool hasServer = !string.IsNullOrEmpty(App.Settings.ServerDir) && File.Exists(App.Settings.ExePath);
+        string? parent = null;
+        if (hasServer)
+        {
+            parent = Path.GetDirectoryName(App.Settings.ServerDir.TrimEnd('\\', '/')) ?? "";
+            var ok = await App.ConfirmAsync(L.T("upd.confirmTitle"),
+                L.T("upd.confirm", rel.Version, asset.Name, ModelStore.FormatBytes(asset.Size), parent, App.Settings.ServerDir));
+            if (!ok) return;
+        }
+        else
+        {
+            // сервер ещё не установлен — спрашиваем, в какую папку его поставить
+            parent = await PickFolderAsync(L.T("setup.installParent"), Platform.DefaultInstallParentDir);
+            if (string.IsNullOrWhiteSpace(parent)) return;
+            var ok = await App.ConfirmAsync(L.T("upd.confirmTitle"),
+                L.T("upd.confirmInstall", rel.Version, asset.Name, ModelStore.FormatBytes(asset.Size), parent));
+            if (!ok) return;
+        }
 
         _busy = true;
         SetBusyUi(true);
@@ -195,11 +231,11 @@ public sealed class UpdatesPage : PageBase
         });
         try
         {
-            var msg = await App.InstallUpdateAsync(rel, progress, _tgDeleteOld.IsChecked == true, _tgRestart.IsChecked == true, CancellationToken.None);
+            var msg = await App.InstallUpdateAsync(rel, progress, _tgDeleteOld.IsChecked == true, _tgRestart.IsChecked == true, CancellationToken.None, parent);
             _progress.IsIndeterminate = false;
             _progress.Value = 100;
             Ui.SetText(_lblProgress, L.T("upd.prog.done"));
-            await MsgBox.InfoAsync(App.ActiveOwner, L.T("upd.installedTitle"), msg);
+            await MsgBox.InfoAsync(App.ActiveOwner, hasServer ? L.T("upd.installedTitle") : L.T("upd.installDoneTitle"), msg);
         }
         catch (Exception ex)
         {

@@ -91,7 +91,8 @@ public sealed class AppSettings
         if (overwrite || string.IsNullOrWhiteSpace(PythonPath) || !Platform.PythonExists(PythonPath))
             PythonPath = Platform.DetectPythonDir() ?? "";
 
-        if (overwrite || string.IsNullOrWhiteSpace(ModelsDir) || !Directory.Exists(ModelsDir))
+        // несуществующую папку моделей не подменяем: путь задаёт пользователь, мастер/настройки предложат её создать
+        if (overwrite || string.IsNullOrWhiteSpace(ModelsDir))
             ModelsDir = Platform.DefaultModelsDir();
     }
 
