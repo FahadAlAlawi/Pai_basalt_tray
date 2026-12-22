@@ -167,5 +167,53 @@ internal static class LocaleDataD
         },
         ["chat.att.missing"] = new[] { "[attachment missing: {0}]", "[مرفق مفقود: {0}]", "[adjunto no disponible: {0}]", "[pièce jointe indisponible : {0}]", "[allegato non disponibile: {0}]", "[첨부 파일 없음: {0}]", "[вложение недоступно: {0}]", "[ek dosya yok: {0}]", "[附件不存在：{0}]" },
         ["chat.att.imageMissing"] = new[] { "image unavailable", "الصورة غير متاحة", "imagen no disponible", "image indisponible", "immagine non disponibile", "이미지 없음", "изображение недоступно", "görsel kullanılamıyor", "图片不可用" },
+
+        // ---------- сжатие истории (автосуммаризация) ----------
+        ["chat.compact.btn"] = new[] { "Compress", "ضغط", "Comprimir", "Compresser", "Comprimi", "압축", "Сжать", "Sıkıştır", "压缩" },
+        ["chat.compact.tip"] = new[]
+        {
+            "Summarize the old messages to free up context",
+            "لخّص الرسائل القديمة لتحرير السياق",
+            "Resumir los mensajes antiguos para liberar contexto",
+            "Résumer les anciens messages pour libérer du contexte",
+            "Riassumi i messaggi vecchi per liberare contesto",
+            "오래된 메시지를 요약하여 컨텍스트 확보",
+            "Сжать старые сообщения, чтобы освободить контекст",
+            "Bağlamı boşaltmak için eski mesajları özetle",
+            "总结旧消息以释放上下文",
+        },
+        ["chat.compact.busy"] = new[] { "Compressing history…", "جارٍ ضغط السجل…", "Comprimiendo el historial…", "Compression de l'historique…", "Compressione della cronologia…", "기록 압축 중…", "Сжимаю историю…", "Geçmiş sıkıştırılıyor…", "正在压缩历史…" },
+        ["chat.compact.title"] = new[] { "Compressed history", "السجل المضغوط", "Historial comprimido", "Historique compressé", "Cronologia compressa", "압축된 기록", "Сжатая история", "Sıkıştırılmış geçmiş", "已压缩的历史" },
+        ["chat.compact.card"] = new[] { "Compressed history · {0} messages · {1} tok.", "السجل المضغوط · {0} رسالة · {1} رمز", "Historial comprimido · {0} mensajes · {1} tok.", "Historique compressé · {0} messages · {1} tok.", "Cronologia compressa · {0} messaggi · {1} tok.", "압축된 기록 · {0}개 메시지 · {1} 토큰", "Сжатая история · {0} сообщ. · {1} ток.", "Sıkıştırılmış geçmiş · {0} mesaj · {1} tok.", "已压缩的历史 · {0} 条消息 · {1} 词元" },
+        ["chat.compact.prefix"] = new[] { "[Summary of the earlier conversation]", "[ملخص المحادثة السابقة]", "[Resumen de la conversación anterior]", "[Résumé de la conversation précédente]", "[Riassunto della conversazione precedente]", "[이전 대화 요약]", "[Краткое содержание предыдущей части диалога]", "[Önceki konuşmanın özeti]", "[之前对话的摘要]" },
+        ["chat.compact.fail"] = new[] { "Could not compress the history: {0}", "تعذّر ضغط السجل: {0}", "No se pudo comprimir el historial: {0}", "Impossible de compresser l'historique : {0}", "Impossibile comprimere la cronologia: {0}", "기록을 압축하지 못했습니다: {0}", "Не удалось сжать историю: {0}", "Geçmiş sıkıştırılamadı: {0}", "无法压缩历史：{0}" },
+        ["chat.compact.tooShort"] = new[]
+        {
+            "Nothing to compress yet: the dialogue is too short.",
+            "لا شيء لضغطه بعد: المحادثة قصيرة جدًا.",
+            "Aún no hay nada que comprimir: el diálogo es demasiado corto.",
+            "Rien à compresser pour l'instant : le dialogue est trop court.",
+            "Ancora niente da comprimere: il dialogo è troppo corto.",
+            "아직 압축할 내용이 없습니다: 대화가 너무 짧습니다.",
+            "Пока нечего сжимать: диалог слишком короткий.",
+            "Henüz sıkıştırılacak bir şey yok: konuşma çok kısa.",
+            "暂无可压缩的内容：对话太短了。",
+        },
+        ["chat.compact.roleUser"] = new[] { "User", "المستخدم", "Usuario", "Utilisateur", "Utente", "사용자", "Пользователь", "Kullanıcı", "用户" },
+        ["chat.compact.roleAssistant"] = new[] { "Assistant", "المساعد", "Asistente", "Assistant", "Assistente", "어시스턴트", "Ассистент", "Asistan", "助手" },
+        ["chat.compact.attImage"] = new[] { "[image: {0}]", "[صورة: {0}]", "[imagen: {0}]", "[image : {0}]", "[immagine: {0}]", "[이미지: {0}]", "[изображение: {0}]", "[görsel: {0}]", "[图片：{0}]" },
+        ["chat.compact.attFile"] = new[] { "[file: {0}]", "[ملف: {0}]", "[archivo: {0}]", "[fichier : {0}]", "[file: {0}]", "[파일: {0}]", "[файл: {0}]", "[dosya: {0}]", "[文件：{0}]" },
+        ["chat.compact.sys"] = new[]
+        {
+            "You compress a chat history. Write a concise but complete summary of the conversation below in the language the conversation is written in. Keep facts, names, numbers, decisions, agreements, open questions, important code snippets and commands, and file names. Do not add anything that is not in the conversation. Do not answer the messages. Output only the summary, at most about {0} tokens.",
+            "أنت تضغط سجل محادثة. اكتب ملخصًا موجزًا وشاملًا للمحادثة أدناه بلغة المحادثة. حافظ على الحقائق والأسماء والأرقام والقرارات والاتفاقات والأسئلة المفتوحة ومقاطع الشيفرة والأوامر المهمة وأسماء الملفات. لا تضف شيئًا غير موجود في المحادثة. لا تجب على الرسائل. أخرج الملخص فقط، بحد أقصى نحو {0} رمز.",
+            "Comprimes un historial de chat. Escribe un resumen conciso pero completo de la conversación de abajo en el idioma en que está escrita. Conserva hechos, nombres, números, decisiones, acuerdos, preguntas abiertas, fragmentos de código y comandos importantes y nombres de archivo. No añadas nada que no esté en la conversación. No respondas a los mensajes. Devuelve solo el resumen, de unos {0} tokens como máximo.",
+            "Tu compresses un historique de discussion. Rédige un résumé concis mais complet de la conversation ci-dessous dans la langue de la conversation. Conserve les faits, noms, nombres, décisions, accords, questions ouvertes, extraits de code et commandes importants et noms de fichiers. N'ajoute rien qui ne soit pas dans la conversation. Ne réponds pas aux messages. Donne uniquement le résumé, environ {0} tokens au maximum.",
+            "Comprimi una cronologia di chat. Scrivi un riassunto conciso ma completo della conversazione qui sotto nella lingua in cui è scritta. Conserva fatti, nomi, numeri, decisioni, accordi, domande aperte, frammenti di codice e comandi importanti e nomi di file. Non aggiungere nulla che non sia nella conversazione. Non rispondere ai messaggi. Restituisci solo il riassunto, al massimo circa {0} token.",
+            "채팅 기록을 압축합니다. 아래 대화를 대화가 쓰인 언어로 간결하지만 완전하게 요약하세요. 사실, 이름, 숫자, 결정 사항, 합의, 미해결 질문, 중요한 코드 조각과 명령, 파일 이름을 유지하세요. 대화에 없는 내용은 추가하지 마세요. 메시지에 답하지 마세요. 요약만 최대 약 {0} 토큰으로 출력하세요.",
+            "Ты сжимаешь историю диалога. Напиши краткое, но полное резюме переписки ниже на языке, на котором она ведётся. Сохрани факты, имена, числа, решения, договорённости, открытые вопросы, важные фрагменты кода и команд, имена файлов. Не добавляй ничего, чего нет в переписке. Не отвечай на сообщения. Выведи только резюме, не длиннее примерно {0} токенов.",
+            "Bir sohbet geçmişini sıkıştırıyorsun. Aşağıdaki konuşmanın yazıldığı dilde kısa ama eksiksiz bir özetini yaz. Olguları, adları, sayıları, kararları, anlaşmaları, açık soruları, önemli kod parçalarını ve komutları, dosya adlarını koru. Konuşmada olmayan bir şey ekleme. Mesajlara yanıt verme. Yalnızca özeti, en fazla yaklaşık {0} token olacak şekilde ver.",
+            "你在压缩聊天历史。请用对话所用的语言，为下面的对话写出简洁但完整的摘要。保留事实、名称、数字、决定、约定、未解决的问题、重要的代码片段和命令以及文件名。不要添加对话中没有的内容。不要回答消息。只输出摘要，最多约 {0} 个词元。",
+        },
     };
 }

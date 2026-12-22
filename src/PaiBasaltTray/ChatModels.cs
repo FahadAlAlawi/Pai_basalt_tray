@@ -48,6 +48,9 @@ public sealed class ChatMessage
     public double ElapsedS { get; set; }
     public string? Error { get; set; }
     public bool Cancelled { get; set; }
+
+    /// <summary>Роль «summary»: сводка старой части диалога. Сколькo сообщений в неё свёрнуто (для подписи).</summary>
+    public int SummarizedCount { get; set; }
 }
 
 /// <summary>История чата в %ConfigDir%/chat_history.json (переживает перезапуск приложения).</summary>

@@ -32,7 +32,14 @@ public sealed class ChatPage : PageBase
         public StackPanel? ContentHost;
         public bool ReasoningOpen;
         public bool UserToggled;
+        public bool SummaryOpen;
     }
+
+    // Автосжатие истории: при заполнении окна на 75% старая часть диалога заменяется сводкой модели,
+    // последние сообщения (доля ~25% окна, минимум один обмен) остаются дословно.
+    private const double CompactTriggerRatio = 0.75;
+    private const double CompactKeepRatio = 0.25;
+    private const int SummaryMaxTokens = 900;
 
     // ---------- макет ----------
     private readonly StackPanel _msgList = new() { Spacing = 12 };
@@ -43,7 +50,7 @@ public sealed class ChatPage : PageBase
     private string _comboSig = "";
     private bool _comboUpdating;
     private readonly TextBlock _ctxText;
-    private readonly Button _clearBtn, _sendBtn, _stopBtn, _btnImage, _btnFile, _btnDashLink;
+    private readonly Button _clearBtn, _compactBtn, _sendBtn, _stopBtn, _btnImage, _btnFile, _btnDashLink;
     private readonly TextBox _input;
     private readonly WrapPanel _pendingPanel;
     private readonly TextBlock _hint, _live;
@@ -55,6 +62,7 @@ public sealed class ChatPage : PageBase
 
     private CancellationTokenSource? _cts;
     private bool _streaming;
+    private bool _compacting;
     private readonly object _streamLock = new();
     private readonly StringBuilder _streamContent = new(), _streamReason = new();
     private volatile bool _streamDirty;
@@ -73,6 +81,8 @@ public sealed class ChatPage : PageBase
         _ctxText = Ui.Text("", size: 12, fg: UiTheme.Text3Brush);
         _modelCombo.SelectionChanged += (_, _) => { if (!_comboUpdating) UpdateView(); };
         _clearBtn = Ui.Btn(L.T("chat.clear"), "btn", async () => await ClearAsync());
+        _compactBtn = Ui.Btn(L.T("chat.compact.btn"), "btn", () => _ = CompactAsync(false));
+        ToolTip.SetTip(_compactBtn, L.T("chat.compact.tip"));
 
         var titles = new StackPanel { Spacing = 2 };
         titles.Children.Add(Ui.Title(TitleText));
@@ -81,6 +91,7 @@ public sealed class ChatPage : PageBase
         tools.Children.Add(Ui.Small(L.T("chat.model")));
         tools.Children.Add(_modelCombo);
         tools.Children.Add(_ctxText);
+        tools.Children.Add(_compactBtn);
         tools.Children.Add(_clearBtn);
         var head = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto"), Margin = new Thickness(0, 0, 0, 10) };
         head.Children.Add(titles);
@@ -123,6 +134,7 @@ public sealed class ChatPage : PageBase
         // поэтому перехватываем клавишу до него.
         _input.AddHandler(InputElement.KeyDownEvent, OnInputKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         _input.TextChanged += (_, _) => { if (!_streaming) UpdateView(); };
+
 
         _sendBtn = Ui.PrimaryBtn(L.T("chat.send"), () => _ = SendAsync());
         _stopBtn = Ui.Btn("■  " + L.T("chat.stop"), "danger", () => { try { _cts?.Cancel(); } catch { } });
@@ -195,10 +207,10 @@ public sealed class ChatPage : PageBase
             list.RemoveAt(list.Count - 1);
         foreach (var m in list)
         {
-            if (m.Role != "user" && m.Role != "assistant") continue;
+            if (m.Role != "user" && m.Role != "assistant" && m.Role != "summary") continue;
             if (m.Role == "assistant" && string.IsNullOrEmpty(m.Text) && string.IsNullOrEmpty(m.Reasoning)) continue;
             _messages.Add(m);
-            AddBubble(m, streaming: false);
+            AddBubble(m, streaming: false, quiet: true);
             if (m.Role == "assistant" && (m.PromptTokens > 0 || m.CompletionTokens > 0))
                 _ctxUsed = m.PromptTokens + m.CompletionTokens;
         }
@@ -207,7 +219,7 @@ public sealed class ChatPage : PageBase
 
     private void SaveHistory()
     {
-        var keep = _messages.Where(m => m.Role == "user" || (m.Error == null && (!string.IsNullOrEmpty(m.Text) || !string.IsNullOrEmpty(m.Reasoning)))).ToList();
+        var keep = _messages.Where(m => m.Role == "summary" || m.Role == "user" || (m.Error == null && (!string.IsNullOrEmpty(m.Text) || !string.IsNullOrEmpty(m.Reasoning)))).ToList();
         ChatHistoryStore.Save(keep);
     }
 
@@ -215,7 +227,7 @@ public sealed class ChatPage : PageBase
 
     private async Task ClearAsync()
     {
-        if (_streaming) return;
+        if (_streaming || _compacting) return;
         if (_messages.Count > 0)
         {
             if (!await App.ConfirmAsync(L.T("chat.clear.confirm.title"), L.T("chat.clear.confirm.text"))) return;
@@ -238,7 +250,7 @@ public sealed class ChatPage : PageBase
         if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
             e.Handled = true;
-            if (!_streaming) _ = SendAsync();
+            if (!_streaming && !_compacting) _ = SendAsync();
         }
     }
 
@@ -261,7 +273,7 @@ public sealed class ChatPage : PageBase
 
     private async Task SendAsync()
     {
-        if (_streaming) return;
+        if (_streaming || _compacting) return;
         var s = App.Server.Snapshot;
         var alias = SelectedAlias();
         var info = alias != null ? s.FindModel(alias) : null;
@@ -376,6 +388,13 @@ public sealed class ChatPage : PageBase
         SaveHistory();
         UpdateView();
         ScrollToEnd(force: true);
+
+        // Контекст подходит к пределу — автоматически сжимаем старую часть истории в сводку.
+        if (outcome.Ok && !outcome.Cancelled && m.Error == null)
+        {
+            int maxCtx = MaxContextFor(SelectedAlias());
+            if (maxCtx > 0 && _ctxUsed >= (long)(maxCtx * CompactTriggerRatio)) _ = CompactAsync(true);
+        }
     }
 
     private JsonArray BuildApiMessages(ChatMessage skip)
@@ -384,6 +403,13 @@ public sealed class ChatPage : PageBase
         foreach (var m in _messages)
         {
             if (ReferenceEquals(m, skip)) continue;
+            if (m.Role == "summary")
+            {
+                // Сводка всегда первая в истории → уходит как system-сообщение (на Qwen4 system после первого стал бы user).
+                if (!string.IsNullOrEmpty(m.Text))
+                    arr.Add(new JsonObject { ["role"] = "system", ["content"] = L.T("chat.compact.prefix") + "\n" + m.Text });
+                continue;
+            }
             if (m.Role == "assistant")
             {
                 if (string.IsNullOrEmpty(m.Text) || m.Error != null) continue;
@@ -472,9 +498,48 @@ public sealed class ChatPage : PageBase
 
     // ================================================================== пузыри сообщений
 
-    private Bubble AddBubble(ChatMessage m, bool streaming)
+    private static void UpdateSummaryLabel(Bubble b)
+    {
+        if (b.ReasoningBtn == null) return;
+        var m = b.Msg;
+        var tok = m.CompletionTokens > 0 ? m.CompletionTokens : EstimateTokens(m);
+        b.ReasoningBtn.Content = (b.SummaryOpen ? "▾ " : "▸ ") + L.T("chat.compact.card", m.SummarizedCount, tok);
+    }
+
+    private Bubble AddBubble(ChatMessage m, bool streaming, bool quiet = false)
     {
         var b = new Bubble { Msg = m };
+        if (m.Role == "summary")
+        {
+            // Карточка сводки старой части диалога (свёрнута, раскрывается кликом).
+            b.ContentHost = new StackPanel { IsVisible = false };
+            b.ContentHost.Children.Add(MarkdownView.Render(m.Text));
+            b.ReasoningBtn = Ui.LinkBtn("", () =>
+            {
+                b.SummaryOpen = !b.SummaryOpen;
+                if (b.ContentHost != null) b.ContentHost.IsVisible = b.SummaryOpen;
+                UpdateSummaryLabel(b);
+            });
+            b.ReasoningBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            UpdateSummaryLabel(b);
+            var sstack = new StackPanel { Spacing = 6 };
+            sstack.Children.Add(b.ReasoningBtn);
+            sstack.Children.Add(b.ContentHost);
+            b.Root = new Border
+            {
+                Background = UiTheme.SurfaceBrush,
+                BorderBrush = new SolidColorBrush(Color.Parse("#3D2718")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 10),
+                MaxWidth = 720,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = sstack,
+            };
+            _msgList.Children.Add(b.Root);
+            if (!quiet) ScrollToEnd(force: false);
+            return b;
+        }
         if (m.Role == "user")
         {
             var stack = new StackPanel { Spacing = 6 };
@@ -556,7 +621,7 @@ public sealed class ChatPage : PageBase
             if (!streaming) RenderAssistantFinal(b, m);
         }
         _msgList.Children.Add(b.Root);
-        ScrollToEnd(force: m.Role == "user" || streaming);
+        if (!quiet) ScrollToEnd(force: m.Role == "user" || streaming);
         return b;
     }
 
@@ -846,6 +911,150 @@ public sealed class ChatPage : PageBase
         Child = Ui.Small(text),
     };
 
+    // ================================================================== сжатие истории
+
+    /// <summary>Грубая оценка токенов сообщения (по символам; картинка/файл — фиксированно). Для порогов и дележа истории.</summary>
+    private static int EstimateTokens(ChatMessage m)
+    {
+        int t = (m.Text?.Length ?? 0) / 3 + 8;
+        foreach (var a in m.Attachments) t += a.Kind == "image" ? 1500 : 400;
+        return t;
+    }
+
+    private int MaxContextFor(string? alias)
+    {
+        if (alias == null) return 0;
+        var s = App.Server.Snapshot;
+        return s.FindModel(alias)?.ContextLength ?? App.Config.FindModel(alias)?.MaxContext ?? 0;
+    }
+
+    private void RebuildMessageList()
+    {
+        _msgList.Children.Clear();
+        _msgList.Children.Add(_welcome);
+        foreach (var m in _messages) AddBubble(m, streaming: false, quiet: true);
+        UpdateWelcome();
+    }
+
+    /// <summary>
+    /// Сжатие истории: старая часть диалога (всё, кроме последних сообщений) пересказывается моделью в сводку,
+    /// старая сводка (если была) сворачивается в новую. auto = сработало по порогу заполнения контекста.
+    /// </summary>
+    private async Task CompactAsync(bool auto)
+    {
+        if (_streaming || _compacting) return;
+        var s = App.Server.Snapshot;
+        var alias = SelectedAlias();
+        var info = alias != null ? s.FindModel(alias) : null;
+        if (!s.HttpUp || alias == null || info?.IsLoaded != true || info.Asleep) return;
+        int maxCtx = MaxContextFor(alias);
+
+        int start = _messages.Count > 0 && _messages[0].Role == "summary" ? 1 : 0;
+        int keepTarget = auto && maxCtx > 0 ? (int)(maxCtx * CompactKeepRatio) : 0;
+
+        // Хвост, который остаётся дословно: минимум последний обмен (2 сообщения);
+        // в авто-режиме — пока не наберём ~25% окна.
+        int split = _messages.Count;
+        int acc = 0;
+        while (split > start)
+        {
+            var m = _messages[split - 1];
+            if (m.Role == "summary") break;
+            int kept = _messages.Count - split;
+            if (kept >= 2 && acc >= keepTarget) break;
+            acc += EstimateTokens(m);
+            split--;
+        }
+        if (split <= start)
+        {
+            if (!auto) App.ShowBalloon(L.T("chat.compact.title"), L.T("chat.compact.tooShort"));
+            return;
+        }
+
+        // Текст для модели: стенограмма сжимаемой части (включая прежнюю сводку, если она есть).
+        var sb = new StringBuilder();
+        for (int i = 0; i < split; i++)
+        {
+            var m = _messages[i];
+            if (m.Role == "summary")
+            {
+                sb.Append(L.T("chat.compact.title")).Append(": ").AppendLine(m.Text).AppendLine();
+                continue;
+            }
+            if (m.Role == "assistant" && (m.Error != null || string.IsNullOrEmpty(m.Text))) continue;
+            if (!string.IsNullOrEmpty(m.Text))
+                sb.Append(m.Role == "user" ? L.T("chat.compact.roleUser") : L.T("chat.compact.roleAssistant")).Append(": ").AppendLine(m.Text);
+            foreach (var a in m.Attachments)
+                sb.AppendLine(a.Kind == "image" ? L.T("chat.compact.attImage", a.Name) : L.T("chat.compact.attFile", a.Name));
+            sb.AppendLine();
+        }
+        var transcript = sb.ToString().Trim();
+        if (transcript.Length == 0) return;
+
+        _compacting = true;
+        UpdateView();
+
+        ApiResult r;
+        try
+        {
+            var body = new JsonObject
+            {
+                ["model"] = alias,
+                ["messages"] = new JsonArray(
+                    new JsonObject { ["role"] = "system", ["content"] = L.T("chat.compact.sys", SummaryMaxTokens) },
+                    new JsonObject { ["role"] = "user", ["content"] = transcript }),
+                ["max_tokens"] = SummaryMaxTokens,
+                ["reasoning_effort"] = "none",
+                ["stream"] = false,
+            };
+            r = await App.Server.Api.PostAsync(App.Server.Target(), "/v1/chat/completions", body, 600_000);
+        }
+        catch (Exception ex)
+        {
+            r = ApiResult.Fail(ex.Message);
+        }
+        _compacting = false;
+
+        if (!r.Ok)
+        {
+            App.ShowBalloon(L.T("chat.compact.title"), L.T("chat.compact.fail", r.Error ?? L.T("common.unknownError")), error: true);
+            UpdateView();
+            return;
+        }
+        var message = r.Json?["choices"]?[0]?["message"];
+        var summary = (J.S(message?["content"]) ?? "").Trim();
+        if (summary.Length == 0)
+        {
+            App.ShowBalloon(L.T("chat.compact.title"), L.T("chat.compact.fail", L.T("chat.emptyAnswer")), error: true);
+            UpdateView();
+            return;
+        }
+
+        int oldCount = start > 0 ? _messages[0].SummarizedCount : 0;
+        int newCount = 0;
+        for (int i = start; i < split; i++)
+            if (_messages[i].Role is "user" or "assistant") newCount++;
+
+        var summaryMsg = new ChatMessage
+        {
+            Role = "summary",
+            Text = summary,
+            SummarizedCount = oldCount + newCount,
+            PromptTokens = J.I(r.Json?["usage"]?["prompt_tokens"]) ?? 0,
+            CompletionTokens = J.I(r.Json?["usage"]?["completion_tokens"]) ?? 0,
+        };
+        var tail = _messages.GetRange(split, _messages.Count - split);
+        _messages.Clear();
+        _messages.Add(summaryMsg);
+        _messages.AddRange(tail);
+        _ctxUsed = EstimateTokens(summaryMsg) + tail.Sum(EstimateTokens);
+
+        RebuildMessageList();
+        SaveHistory();
+        UpdateView();
+        ScrollToEnd(force: true);
+    }
+
     // ================================================================== обновление вида
 
     private void UpdateView()
@@ -873,7 +1082,7 @@ public sealed class ChatPage : PageBase
             }
             finally { _comboUpdating = false; }
         }
-        _modelCombo.IsEnabled = _comboAliases.Count > 1 && !_streaming;
+        _modelCombo.IsEnabled = _comboAliases.Count > 1 && !_streaming && !_compacting;
 
         // --- контекст ---
         var alias = SelectedAlias();
@@ -890,23 +1099,25 @@ public sealed class ChatPage : PageBase
         if (!s.HttpUp) { hint = L.T("chat.hint.serverOff"); needDash = true; }
         else if (alias == null || info?.IsLoaded != true) { hint = L.T("chat.hint.noModel"); needDash = true; }
         else if (info.Asleep) { hint = L.T("chat.hint.asleep"); needDash = true; }
+        else if (_compacting) hint = L.T("chat.compact.busy");
         else if (s.Busy && !_streaming) hint = L.T("chat.hint.otherBusy");
         else if (_pending.Any(a => a.Kind == "image") && !VisionEnabled(alias)) hint = L.T("chat.hint.visionOff");
         else { hint = ""; ready = true; }
 
         Ui.SetText(_hint, hint);
-        Ui.SetFg(_hint, hint.Length > 0 ? UiTheme.WarnBrush : UiTheme.Text3Brush);
+        Ui.SetFg(_hint, hint.Length == 0 ? UiTheme.Text3Brush : (_compacting ? UiTheme.InfoBrush : UiTheme.WarnBrush));
         _btnDashLink.IsVisible = needDash;
 
         bool hasInput = (_input.Text ?? "").Trim().Length > 0 || _pending.Count > 0;
         _sendBtn.IsVisible = !_streaming;
         _stopBtn.IsVisible = _streaming;
         _sendBtn.IsEnabled = ready && !_streaming && hasInput;
-        _btnImage.IsEnabled = !_streaming;
-        _btnFile.IsEnabled = !_streaming;
-        _input.IsEnabled = !_streaming;
-        _clearBtn.IsEnabled = !_streaming && _messages.Count > 0;
-        if (!_streaming) Ui.SetText(_live, "");
+        _btnImage.IsEnabled = !_streaming && !_compacting;
+        _btnFile.IsEnabled = !_streaming && !_compacting;
+        _input.IsEnabled = !_streaming && !_compacting;
+        _compactBtn.IsEnabled = !_streaming && !_compacting && _messages.Count(m => m.Role is "user" or "assistant") > 2;
+        _clearBtn.IsEnabled = !_streaming && !_compacting && _messages.Count > 0;
+        if (!_streaming) Ui.SetText(_live, _compacting ? L.T("chat.compact.busy") : "");
     }
 
     // ================================================================== прокрутка и мелочи
