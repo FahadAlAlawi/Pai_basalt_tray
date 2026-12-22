@@ -26,6 +26,29 @@ public sealed class CatalogModel
     public string RepoId { get; init; } = "";
     public List<PackFile> Packs { get; set; } = new();
     public string? Error { get; set; }
+
+    /// <summary>Паки репозитория, относящиеся к этой модели. Репозиторий может быть общим
+    /// на несколько моделей семейства (все Gemma 4 — в одной репе); если ни один файл не
+    /// совпадает с именем модели, показываем весь список (как раньше).</summary>
+    public IReadOnlyList<PackFile> PacksForDisplay
+    {
+        get
+        {
+            var matched = Packs.Where(p => PackMatchesModel(Id, p.FileName)).ToList();
+            return matched.Count > 0 ? matched : Packs;
+        }
+    }
+
+    public static bool PackMatchesModel(string id, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        var name = System.IO.Path.GetFileName(fileName);
+        var dot = name.LastIndexOf('.');
+        if (dot > 0) name = name[..dot];
+        return name.StartsWith(id + "-", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, id, StringComparison.OrdinalIgnoreCase)
+            || name.Contains(id, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public sealed class DownloadState

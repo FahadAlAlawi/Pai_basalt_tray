@@ -534,7 +534,7 @@ public sealed class ModelsPage : PageBase
                 _catalogRows.Children.Add(new Border { Child = g });
                 continue;
             }
-            foreach (var p in m.Packs)
+            foreach (var p in m.PacksForDisplay)
             {
                 var row = new CatalogRow { Pack = p, Model = m };
                 var g = new Grid { ColumnDefinitions = new ColumnDefinitions("1.15*,1.7*,84,150,86"), Margin = new Thickness(6, 5) };
