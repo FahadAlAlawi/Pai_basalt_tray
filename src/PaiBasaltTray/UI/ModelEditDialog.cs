@@ -9,7 +9,7 @@ namespace PaiBasaltTray.UI;
 public sealed class ModelEditDialog : Window
 {
     private readonly ModelEntry _entry;
-    private readonly TextBox _inAlias, _inPath, _inGpu, _inCtx;
+    private readonly TextBox _inAlias, _inPath, _inGpu, _inCtx, _inExpertCache, _inSpec;
     private readonly ComboBox _cmbKv, _cmbVision, _cmbEffort;
 
     public ModelEditDialog(ModelEntry entry, string serverDir)
@@ -27,6 +27,8 @@ public sealed class ModelEditDialog : Window
         _inPath = Ui.Input(entry.ModelPath);
         _inGpu = Ui.Input(entry.Gpu);
         _inCtx = Ui.Input(entry.MaxContext?.ToString() ?? "");
+        _inExpertCache = Ui.Input(entry.ExpertCache, "auto");
+        _inSpec = Ui.Input(entry.Spec?.ToString() ?? "", L.T("edit.default"));
 
         _cmbKv = MakeCombo(L.T("edit.default"), "fp16", "int8", "nvfp4", "q4_0", "k8v4", "k8v5", "fp8");
         SelectCombo(_cmbKv, entry.Kv);
@@ -71,6 +73,10 @@ public sealed class ModelEditDialog : Window
         form.Children.Add(Ui.FieldRow(L.T("edit.kv"), _cmbKv));
         form.Children.Add(Ui.FieldRow(L.T("edit.vision"), _cmbVision));
         form.Children.Add(Ui.FieldRow(L.T("edit.effort"), _cmbEffort));
+        form.Children.Add(Ui.FieldRow(L.T("edit.expertCache"), _inExpertCache));
+        form.Children.Add(Hint(L.T("edit.expertCacheHint")));
+        form.Children.Add(Ui.FieldRow(L.T("edit.spec"), _inSpec));
+        form.Children.Add(Hint(L.T("edit.specHint")));
         form.Children.Add(new Border { Height = 8 });
 
         var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
@@ -83,6 +89,15 @@ public sealed class ModelEditDialog : Window
         {
             if (e.Key == Avalonia.Input.Key.Escape) Close(null);
         };
+    }
+
+    /// <summary>Подсказка под полем: мелким шрифтом, вровень с колонкой полей (180 px).</summary>
+    private static TextBlock Hint(string text)
+    {
+        var t = Ui.Small(text, wrap: true);
+        t.Margin = new Thickness(180, -4, 0, 2);
+        t.VerticalAlignment = VerticalAlignment.Top;
+        return t;
     }
 
     private static ComboBox MakeCombo(params string[] items) => Ui.Combo(items, 0);
@@ -110,6 +125,21 @@ public sealed class ModelEditDialog : Window
             if (!int.TryParse(ctxText, out var c) || c <= 0) { await MsgBox.InfoAsync(this, L.T("edit.title"), L.T("edit.warn.ctx")); return; }
             ctx = c;
         }
+        string expertCache = (_inExpertCache.Text ?? "").Trim();
+        if (string.Equals(expertCache, "auto", StringComparison.OrdinalIgnoreCase)) expertCache = "auto";
+        else if (expertCache.Length > 0)
+        {
+            var ecText = expertCache.Replace(" ", "");
+            if (!int.TryParse(ecText, out var ec) || ec <= 0) { await MsgBox.InfoAsync(this, L.T("edit.title"), L.T("edit.warn.expertCache")); return; }
+            expertCache = ec.ToString();
+        }
+        int? spec = null;
+        var specText = (_inSpec.Text ?? "").Trim().Replace(" ", "");
+        if (specText.Length > 0)
+        {
+            if (!int.TryParse(specText, out var sp) || sp < 0) { await MsgBox.InfoAsync(this, L.T("edit.title"), L.T("edit.warn.spec")); return; }
+            spec = sp;
+        }
         _entry.Alias = alias;
         _entry.ModelPath = path;
         _entry.Gpu = (_inGpu.Text ?? "").Trim();
@@ -117,6 +147,8 @@ public sealed class ModelEditDialog : Window
         _entry.Kv = ComboValue(_cmbKv);
         _entry.Vision = ComboValue(_cmbVision);
         _entry.ReasoningEffort = ComboValue(_cmbEffort);
+        _entry.ExpertCache = expertCache;
+        _entry.Spec = spec;
         Close(_entry);
     }
 }

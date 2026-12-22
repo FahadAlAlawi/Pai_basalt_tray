@@ -411,6 +411,8 @@ public sealed class ModelsPage : PageBase
         entry.Kv = result.Kv;
         entry.Vision = result.Vision;
         entry.ReasoningEffort = result.ReasoningEffort;
+        entry.ExpertCache = result.ExpertCache;
+        entry.Spec = result.Spec;
         try
         {
             App.Config.Save();

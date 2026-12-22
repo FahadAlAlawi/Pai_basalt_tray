@@ -82,6 +82,31 @@ public sealed class ModelEntry
         }
     }
 
+    /// <summary>expert-cache: "auto" или число экспертов, которые держатся в VRAM (только для MoE-моделей).
+    /// Пустая строка — поле не задано (движок решает сам).</summary>
+    public string ExpertCache
+    {
+        get => J.S(Node["expert-cache"]) ?? "";
+        set
+        {
+            var v = (value ?? "").Trim();
+            if (v.Length == 0) { Node.Remove("expert-cache"); return; }
+            if (int.TryParse(v, out var n) && n > 0) Node["expert-cache"] = n;
+            else Node["expert-cache"] = v;
+        }
+    }
+
+    /// <summary>spec: окно верификации драфтера. null — по умолчанию модели, 0 — драфтер выключен.</summary>
+    public int? Spec
+    {
+        get => J.I(Node["spec"]);
+        set
+        {
+            if (value is int v) Node["spec"] = v;
+            else Node.Remove("spec");
+        }
+    }
+
     private void SetOrRemove(string key, string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) Node.Remove(key);
