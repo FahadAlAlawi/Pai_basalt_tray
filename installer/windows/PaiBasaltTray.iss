@@ -124,10 +124,48 @@ begin
   SaveStringToFile(SettingsFile, Json, False);
 end;
 
+// Автозапуск после установки/обновления. При обновлении старый деинсталлятор удаляет ключ Run
+// (см. CurUninstallStepChanged), а установщик его раньше не восстанавливал — до первого ручного
+// запуска трея автозапуск пропадал. Поэтому после копирования файлов ключ Run выставляем по
+// settings.json (если он уже есть), а на чистой установке — по галочке мастера (она же записана
+// в settings.json в WriteInitialSettings).
+procedure ApplyAutoStartSetting();
+var
+  SettingsFile, Compact, RunKey, Exe, Cmd: String;
+  Contents: AnsiString;
+  Enabled: Boolean;
+begin
+  RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  Exe := ExpandConstant('{app}\{#MyAppExeName}');
+  Cmd := '"' + Exe + '" --minimized';
+  Enabled := WizardIsTaskSelected('autostart');
+  SettingsFile := ExpandConstant('{userappdata}\PaiBasaltTray\settings.json');
+  if FileExists(SettingsFile) then
+    if LoadStringFromFile(SettingsFile, Contents) then
+    begin
+      Compact := Contents;
+      StringChangeEx(Compact, ' ', '', True);
+      StringChangeEx(Compact, #13, '', True);
+      StringChangeEx(Compact, #10, '', True);
+      StringChangeEx(Compact, #9, '', True);
+      if Pos('"AutoStartWithWindows":true', Compact) > 0 then
+        Enabled := True
+      else if Pos('"AutoStartWithWindows":false', Compact) > 0 then
+        Enabled := False;
+    end;
+  if Enabled then
+    RegWriteStringValue(HKCU, RunKey, 'PaiBasaltTray', Cmd)
+  else
+    RegDeleteValue(HKCU, RunKey, 'PaiBasaltTray');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     WriteInitialSettings();
+    ApplyAutoStartSetting();
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

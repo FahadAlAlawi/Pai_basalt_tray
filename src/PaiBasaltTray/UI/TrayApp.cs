@@ -36,6 +36,7 @@ public sealed class TrayApp
     private bool _balloonOnUpdate;
     private bool _updateNotified;
     private bool _tickBusy;
+    private DateTime _configStamp;
 
     /// <summary>Конфигурация перечитана (после сохранения настроек, добавления модели, обновления).</summary>
     public event Action? ConfigChanged;
@@ -383,6 +384,7 @@ public sealed class TrayApp
         _tickBusy = true;
         try
         {
+            RefreshConfigIfChanged();
             await Server.PollAsync();
             await Monitor.PollAsync();
             UpdateTray();
@@ -554,9 +556,40 @@ public sealed class TrayApp
     {
         Config = BasaltConfig.Load(Settings.ConfigFile);
         ConfigError = Config.LoadError;
+        _configStamp = ConfigStamp();
         EnsureServerFiles();
         ConfigChanged?.Invoke();
         UpdateTray();
+    }
+
+    private DateTime ConfigStamp()
+    {
+        try { return File.Exists(Settings.ConfigFile) ? File.GetLastWriteTimeUtc(Settings.ConfigFile) : default; }
+        catch { return default; }
+    }
+
+    /// <summary>
+    /// Перечитывает basalt_config.json, если его изменили на диске (правили руками, другой программой, сервером).
+    /// Без этого трей держал бы в памяти старую копию и при любом сохранении (настройки, страница «Модели») затёр бы
+    /// чужие правки — так уже терялись per-model флаги (max-context, kv, spec, vision). Битый/недописанный файл не
+    /// трогаем: держим последнюю удачно прочитанную копию.
+    /// </summary>
+    public void RefreshConfigIfChanged()
+    {
+        try
+        {
+            var stamp = ConfigStamp();
+            if (stamp == default || stamp == _configStamp) return;
+            var fresh = BasaltConfig.Load(Settings.ConfigFile);
+            if (fresh.LoadError != null) return;
+            _configStamp = stamp;
+            if (string.Equals(fresh.ToJson(), Config.ToJson(), StringComparison.Ordinal)) return;
+            Config = fresh;
+            ConfigError = null;
+            ConfigChanged?.Invoke();
+            UpdateTray();
+        }
+        catch { }
     }
 
     /// <summary>

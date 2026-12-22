@@ -407,6 +407,8 @@ public sealed class SettingsPage : PageBase
                 return;
             }
 
+            // перед записью подтягиваем свежий конфиг с диска: в памяти могла остаться копия, если файл правили извне
+            App.RefreshConfigIfChanged();
             var cfg = App.Config;
             if (!int.TryParse((_inPort.Text ?? "").Trim(), out var port) || port < 1 || port > 65535)
             {

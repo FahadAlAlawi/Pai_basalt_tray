@@ -396,4 +396,48 @@ public sealed class ModelStore
         if (bytes >= 1L << 10) return string.Format(ci, "{0:0.0} {1}", bytes / (1L << 10), L.T("unit.kb"));
         return string.Format(ci, "{0:0} {1}", bytes, L.T("unit.b"));
     }
+
+    /// <summary>
+    /// Рекомендованные настройки модели из каталога docs/models/models.json (поле "recommend": kv, context).
+    /// Сопоставление по имени файла/алиаса с id модели: точное, затем с "-" (id-NVFP4…), затем вхождение.
+    /// Возвращает null, если модели нет в каталоге или рекомендаций нет.
+    /// </summary>
+    public static (string? kv, int? context)? FindRecommendation(string serverDir, string modelPathOrAlias)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(serverDir)) return null;
+            var path = Path.Combine(serverDir, "docs", "models", "models.json");
+            if (!File.Exists(path)) return null;
+            var node = JsonNode.Parse(File.ReadAllText(path));
+            if (node?["models"] is not JsonArray arr) return null;
+
+            var name = Path.GetFileNameWithoutExtension(modelPathOrAlias.Trim());
+            if (name.Length == 0) return null;
+
+            JsonObject? best = null;
+            int bestScore = 0;
+            foreach (var n in arr)
+            {
+                if (n is not JsonObject o) continue;
+                var id = J.S(o["id"]) ?? "";
+                if (id.Length == 0) continue;
+                int score = 0;
+                if (string.Equals(name, id, StringComparison.OrdinalIgnoreCase)) score = 3;
+                else if (name.StartsWith(id + "-", StringComparison.OrdinalIgnoreCase)) score = 2;
+                else if (name.Contains(id, StringComparison.OrdinalIgnoreCase)) score = 1;
+                if (score > bestScore) { best = o; bestScore = score; }
+            }
+            if (best?["recommend"] is not JsonObject rec) return null;
+
+            string? kv = null;
+            if (rec["kv"] is JsonArray rk)
+                foreach (var x in rk)
+                    if (J.S(x) is { Length: > 0 } s) { kv = s; break; }
+            int? ctx = J.I(rec["context"]);
+            if (kv == null && ctx == null) return null;
+            return (kv, ctx);
+        }
+        catch { return null; }
+    }
 }

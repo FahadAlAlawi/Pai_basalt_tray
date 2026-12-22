@@ -357,7 +357,9 @@ public sealed class ModelsPage : PageBase
         var alias = MakeUniqueAlias(Path.GetFileNameWithoutExtension(path));
         try
         {
-            App.Config.AddModel(path, alias);
+            App.RefreshConfigIfChanged();
+            var entry = App.Config.AddModel(path, alias);
+            ApplyCatalogRecommendation(entry, path);
             App.Config.Save();
             App.ReloadConfig();
             RefreshInstalled();
@@ -367,6 +369,15 @@ public sealed class ModelsPage : PageBase
         {
             App.ShowError(L.T("models.err.add"), ex.Message);
         }
+    }
+
+    /// <summary>Подставляет в новую запись рекомендованные kv/max-context из каталога (поле "recommend" в models.json).</summary>
+    private void ApplyCatalogRecommendation(ModelEntry entry, string modelPath)
+    {
+        var rec = ModelStore.FindRecommendation(App.Settings.ServerDir, modelPath);
+        if (rec is not { } r) return;
+        if (string.IsNullOrEmpty(entry.Kv) && !string.IsNullOrWhiteSpace(r.kv)) entry.Kv = r.kv!;
+        if (entry.MaxContext is null or <= 0 && r.context is int ctx && ctx > 0) entry.MaxContext = ctx;
     }
 
     private string MakeUniqueAlias(string alias)
@@ -385,16 +396,21 @@ public sealed class ModelsPage : PageBase
     {
         var row = SelectedInstalled();
         if (row?.Entry == null) return;
+        // пока открыт диалог, конфиг могли изменить на диске — после закрытия берём свежую копию и ищем запись заново
+        var origPath = row.Entry.ModelPath;
+        var origAlias = row.Entry.Alias;
         var dlg = new ModelEditDialog(row.Entry.Clone(), App.Settings.ServerDir);
         var result = await dlg.ShowDialog<ModelEntry?>(TopLevel.GetTopLevel(this) as Window ?? throw new InvalidOperationException());
         if (result == null) return;
-        row.Entry.ModelPath = result.ModelPath;
-        row.Entry.Alias = result.Alias;
-        row.Entry.Gpu = result.Gpu;
-        row.Entry.MaxContext = result.MaxContext;
-        row.Entry.Kv = result.Kv;
-        row.Entry.Vision = result.Vision;
-        row.Entry.ReasoningEffort = result.ReasoningEffort;
+        App.RefreshConfigIfChanged();
+        var entry = App.Config.FindModel(origPath) ?? App.Config.FindModel(origAlias) ?? row.Entry;
+        entry.ModelPath = result.ModelPath;
+        entry.Alias = result.Alias;
+        entry.Gpu = result.Gpu;
+        entry.MaxContext = result.MaxContext;
+        entry.Kv = result.Kv;
+        entry.Vision = result.Vision;
+        entry.ReasoningEffort = result.ReasoningEffort;
         try
         {
             App.Config.Save();
@@ -414,8 +430,10 @@ public sealed class ModelsPage : PageBase
         if (row == null || row.Entry != null) return;
         try
         {
+            App.RefreshConfigIfChanged();
             var alias = MakeUniqueAlias(row.Alias);
-            App.Config.AddModel(row.Path, alias);
+            var entry = App.Config.AddModel(row.Path, alias);
+            ApplyCatalogRecommendation(entry, row.Path);
             App.Config.Save();
             App.ReloadConfig();
             RefreshInstalled();
@@ -684,13 +702,15 @@ public sealed class ModelsPage : PageBase
     {
         try
         {
+            App.RefreshConfigIfChanged();
             if (App.Config.HasModelPath(targetPath))
             {
                 RefreshInstalled();
                 return;
             }
             var alias = MakeUniqueAlias(Path.GetFileNameWithoutExtension(targetPath));
-            App.Config.AddModel(targetPath, alias);
+            var entry = App.Config.AddModel(targetPath, alias);
+            ApplyCatalogRecommendation(entry, targetPath);
             App.Config.Save();
             App.ReloadConfig();
             RefreshInstalled();
