@@ -2,7 +2,7 @@
 
 A lightweight cross-platform system-tray companion for the **[Basalt-RTX40](https://github.com/FahadAlAlawi/basalt-RTX40)** local LLM server (NVIDIA RTX 40-series).
 
-Start and stop the server, switch the active model on the fly, install or remove model packs from Hugging Face, update the server from GitHub releases, tune settings and watch GPU / VRAM / RAM / tokens-per-second — all from the tray icon or a small dark panel.
+Start and stop the server, switch the active model on the fly, chat with it (text, images, documents), install or remove model packs from Hugging Face, update the server from GitHub releases, tune settings and watch GPU / VRAM / RAM / tokens-per-second — all from the tray icon or a small dark panel.
 
 Built with **.NET 10 + Avalonia UI**. One code base, native Windows and Linux builds, no runtime to install (self-contained single file).
 
@@ -15,6 +15,7 @@ Built for my own Basalt-RTX40 setup and shared in case it helps others. This is 
 - **Tray icon with live state** — colour reflects the server state (stopped, starting/loading, ready, generating, asleep/paused, error); tooltip shows the model and speed.
 - **Tray menu** — open the panel, start / stop / restart the server, switch models (the server performs a live swap), unload / sleep / wake / pause, open the web console and server folder, toggle autostart, pick the language, quit.
 - **Status page** — current model and state with load progress, model switcher, live metric tiles (GPU utilisation / temperature / power, VRAM, RAM, tok/s, active request, port / PID / uptime) and the log tail.
+- **Chat page** — talk to the loaded model without leaving the app: streaming replies over the OpenAI-compatible API with live speed (tok/s, prompt tok/s, tokens, drafter accepts), a collapsible “Reasoning” block, Stop, and Markdown rendering with copyable code blocks. Attach images (when Vision is enabled for the model) and documents (PDF, DOCX, XLSX, PPTX, text); the history survives restarts (`chat_history.json`), shows context usage and can be cleared.
 - **Models page** — installed models (from `basalt_config.json` plus `.basalt` files found in the models folder): add from file, edit entry parameters (alias, path, GPU, max context, KV cache, vision, reasoning effort), remove from config, delete from disk. Model catalogue from Hugging Face (`docs/models/models.json` of the installed release): pack sizes, download with HTTP-range resume, SHA-256 verification, cancel, automatic registration in the config.
 - **Settings page** — general options, paths (Basalt folder, Python, models folder, log file), server host / port / API key, engine options (`resident-experts`, `vram-reserve-mib`, `idle-unload`). The config is validated with `basalt config check` before saving, the previous file is kept as `.bak`, “Save and restart” applies changes immediately.
 - **Updates page** — latest GitHub release, release notes, download with progress, SHA-256 check, in-place extraction next to the current version, migration of config / API key / totals / extra files in `bin` (e.g. FFmpeg DLLs), generated start script, optional old-version removal and server restart. If Basalt-RTX40 is not installed yet, the same button installs the release into a folder you pick.
