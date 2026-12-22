@@ -48,7 +48,7 @@ public static class L
     {
         var d = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var code in Order) d[code] = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var table in new[] { LocaleDataA.Strings, LocaleDataB.Strings, LocaleDataC.Strings })
+        foreach (var table in new[] { LocaleDataA.Strings, LocaleDataB.Strings, LocaleDataC.Strings, LocaleDataD.Strings })
         {
             foreach (var kv in table)
             {

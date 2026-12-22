@@ -15,6 +15,16 @@ public sealed class ApiResult
     public static ApiResult Fail(string error, int status = 0) => new() { Ok = false, Error = error, Status = status };
 }
 
+/// <summary>Итог потокового запроса (SSE): финальный чанк с usage/timings, ошибка или отмена.</summary>
+public sealed class StreamOutcome
+{
+    public bool Ok { get; init; }
+    public int Status { get; init; }
+    public string? Error { get; init; }
+    public bool Cancelled { get; init; }
+    public JsonNode? Final { get; init; }
+}
+
 /// <summary>HTTP-клиент управляющего API Basalt (127.0.0.1:port + API-ключ).</summary>
 public sealed class BasaltApi
 {
@@ -93,6 +103,60 @@ public sealed class BasaltApi
         catch (Exception ex)
         {
             return ApiResult.Fail(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Потоковый чат: POST /v1/chat/completions со stream:true, разбор SSE-строк «data: …».
+    /// onChunk вызывается на фоновом потоке (после ConfigureAwait(false)) для каждого JSON-чанка.
+    /// </summary>
+    public async Task<StreamOutcome> ChatStreamAsync(Target t, JsonNode body, Action<JsonNode> onChunk, CancellationToken ct = default)
+    {
+        try
+        {
+            using var req = Request(t, HttpMethod.Post, "/v1/chat/completions", body);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                JsonNode? json = null;
+                try { if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text); } catch { /* не JSON */ }
+                var msg = ExtractError(json) ?? (string.IsNullOrWhiteSpace(text) ? $"HTTP {(int)resp.StatusCode}" : text.Trim());
+                if (msg.Length > 600) msg = msg[..600] + "…";
+                return new StreamOutcome { Ok = false, Status = (int)resp.StatusCode, Error = msg };
+            }
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            JsonNode? final = null;
+            while (true)
+            {
+                var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                if (line == null) break;
+                if (line.Length == 0 || line[0] == ':') continue;
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var payload = line[5..].Trim();
+                if (payload.Length == 0) continue;
+                if (payload == "[DONE]") break;
+                JsonNode? chunk;
+                try { chunk = JsonNode.Parse(payload); } catch { continue; }
+                if (chunk == null) continue;
+                if (chunk["usage"] != null || J.S(chunk["choices"]?[0]?["finish_reason"]) != null) final = chunk;
+                try { onChunk(chunk); } catch { /* ошибка обработчика не должна рвать поток */ }
+            }
+            return new StreamOutcome { Ok = true, Status = 200, Final = final };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return new StreamOutcome { Ok = false, Cancelled = true };
+        }
+        catch (OperationCanceledException)
+        {
+            return new StreamOutcome { Ok = false, Error = L.T("api.timeout") };
+        }
+        catch (Exception ex)
+        {
+            return new StreamOutcome { Ok = false, Error = ex.Message };
         }
     }
 

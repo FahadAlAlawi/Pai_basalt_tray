@@ -9,7 +9,7 @@ using Avalonia.Threading;
 
 namespace PaiBasaltTray.UI;
 
-public enum PageId { Dashboard, Models, Settings, Updates, Log }
+public enum PageId { Dashboard, Chat, Models, Settings, Updates, Log }
 
 /// <summary>Контроллер приложения: трей-иконка и меню, опрос сервера, окна, обновления, язык.</summary>
 public sealed class TrayApp
@@ -57,6 +57,7 @@ public sealed class TrayApp
         {
             startPage = args[pi + 1].ToLowerInvariant() switch
             {
+                "chat" => PageId.Chat,
                 "models" => PageId.Models,
                 "settings" => PageId.Settings,
                 "updates" => PageId.Updates,

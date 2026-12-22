@@ -54,6 +54,7 @@ public sealed class MainWindow : Window
             PageBase page = id switch
             {
                 PageId.Dashboard => new DashboardPage(_app),
+                PageId.Chat => new ChatPage(_app),
                 PageId.Models => new ModelsPage(_app),
                 PageId.Settings => new SettingsPage(_app),
                 PageId.Updates => new UpdatesPage(_app),
@@ -108,6 +109,7 @@ public sealed class MainWindow : Window
         var items = new (PageId id, string text)[]
         {
             (PageId.Dashboard, L.T("nav.dashboard")),
+            (PageId.Chat, L.T("nav.chat")),
             (PageId.Models, L.T("tray.models")),
             (PageId.Settings, L.T("nav.settings")),
             (PageId.Updates, L.T("nav.updates")),

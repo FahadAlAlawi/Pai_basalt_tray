@@ -80,6 +80,9 @@ public sealed class ServerController
 
     public ServerSnapshot Snapshot { get; private set; } = new();
 
+    /// <summary>HTTP-клиент управляющего API (для чата и других прямых запросов к серверу).</summary>
+    public BasaltApi Api => _api;
+
     /// <summary>Состояние обновилось (вызывается в UI-потоке).</summary>
     public event Action? Changed;
 
