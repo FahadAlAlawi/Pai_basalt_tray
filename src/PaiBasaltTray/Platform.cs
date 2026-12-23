@@ -18,6 +18,23 @@ public static class Platform
     public static string BasaltExePath(string? serverDir) =>
         string.IsNullOrEmpty(serverDir) ? "" : Path.Combine(serverDir, "bin", ExeName);
 
+    /// <summary>Папка сервера Basalt-RTX40: выбранная папка или её подпапка, где есть bin/basalt[.exe]; null — не найдено.</summary>
+    public static string? ResolveServerFolder(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        folder = folder.Trim();
+        try
+        {
+            if (File.Exists(BasaltExePath(folder))) return folder;
+            if (!Directory.Exists(folder)) return null;
+            return Directory.GetDirectories(folder)
+                .Where(d => File.Exists(BasaltExePath(d)))
+                .OrderByDescending(d => AppSettings.ParseVersion(Path.GetFileName(d)) ?? new Version(0, 0))
+                .FirstOrDefault();
+        }
+        catch { return null; }
+    }
+
     public static string HomeDir => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     private static string XdgDir(string envVar, string fallbackRelative)
@@ -93,49 +110,177 @@ public static class Platform
             && (maj > 3 || (maj == 3 && min >= 12));
     }
 
+    private static int ComparePythonVersion(string a, string b)
+    {
+        static Version Norm(string s)
+        {
+            var p = s.Split('.').Select(x => int.TryParse(x, out var n) ? n : 0).ToArray();
+            return new Version(p.ElementAtOrDefault(0), p.ElementAtOrDefault(1), p.ElementAtOrDefault(2));
+        }
+        try { return Norm(a).CompareTo(Norm(b)); } catch { return 0; }
+    }
+
+    /// <summary>
+    /// Лучший найденный Python: явно выбранный (preferred) 3.12+ имеет приоритет; иначе берётся самый новый
+    /// из найденных 3.12+; если таких нет — самый новый из всех (чтобы показать «устарел»).
+    /// </summary>
+    public static (string Dir, string Version) DetectPythonBest(string? preferred = null)
+    {
+        var preferredDir = "";
+        string? preferredVer = null;
+        if (!string.IsNullOrWhiteSpace(preferred) && PythonExists(preferred))
+        {
+            preferredDir = File.Exists(preferred) ? (Path.GetDirectoryName(preferred) ?? preferred) : preferred.Trim();
+            preferredVer = GetPythonVersion(preferred);
+            if (preferredVer != null && IsPython312Plus(preferredVer)) return (preferredDir, preferredVer);
+        }
+
+        (string Dir, string Ver) best = ("", ""), bestAny = ("", "");
+        foreach (var c in PythonCandidates().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.Equals(c, preferredDir, StringComparison.OrdinalIgnoreCase)) continue;
+            var ver = GetPythonVersion(c);
+            if (ver == null) continue;
+            var dir = File.Exists(c) ? (Path.GetDirectoryName(c) ?? c) : c;
+            if (IsPython312Plus(ver) && (best.Dir.Length == 0 || ComparePythonVersion(ver, best.Ver) > 0)) best = (dir, ver);
+            if (bestAny.Dir.Length == 0 || ComparePythonVersion(ver, bestAny.Ver) > 0) bestAny = (dir, ver);
+        }
+        if (best.Dir.Length > 0) return best;
+        if (preferredVer != null) return (preferredDir, preferredVer);
+        return bestAny;
+    }
+
     /// <summary>Папка с python (из настроек или автопоиск). На Linux — папка бинарника python3.</summary>
     public static string? DetectPythonDir()
     {
+        var best = DetectPythonBest();
+        return best.Dir.Length > 0 ? best.Dir : null;
+    }
+
+    /// <summary>Все места, где может лежать Python: типовые установщики, PATH, Microsoft Store, conda, uv, py-launcher.</summary>
+    public static List<string> PythonCandidates()
+    {
         var candidates = new List<string>();
-        if (IsWindows)
+
+        void AddDir(string? dir)
         {
-            foreach (var c in new[] { @"C:\Python314", @"C:\Python313", @"C:\Python312", @"C:\Python311", @"C:\Python310" })
-                if (File.Exists(Path.Combine(c, "python.exe"))) candidates.Add(c);
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            dir = dir.Trim();
+            if (dir.Length > 3 && (dir.EndsWith('\\') || dir.EndsWith('/'))) dir = dir.TrimEnd('\\', '/');
+            try { if (Directory.Exists(dir) && ResolvePythonExe(dir).Length > 0) candidates.Add(dir); } catch { }
+        }
+        void AddChildren(string? root, int depth)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return;
             try
             {
-                var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python");
-                if (Directory.Exists(local))
-                    candidates.AddRange(Directory.GetDirectories(local).Where(d => File.Exists(Path.Combine(d, "python.exe"))));
+                if (!Directory.Exists(root)) return;
+                foreach (var d in Directory.GetDirectories(root))
+                {
+                    AddDir(d);
+                    if (depth > 1) AddChildren(d, depth - 1);
+                }
             }
             catch { }
         }
-        // python в PATH (кроме заглушки WindowsApps)
+
+        if (IsWindows)
+        {
+            foreach (var c in new[] { @"C:\Python314", @"C:\Python313", @"C:\Python312", @"C:\Python311", @"C:\Python310" }) AddDir(c);
+
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            AddChildren(Path.Combine(local, "Programs", "Python"), 1);
+            // Microsoft Store Python — псевдоним запуска в WindowsApps (заглушка без Python версию не отдаст и отсеется)
+            AddDir(Path.Combine(local, "Microsoft", "WindowsApps"));
+
+            // conda / miniforge: базовое окружение и именованные окружения
+            var home = HomeDir;
+            var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            foreach (var root in new[]
+            {
+                Path.Combine(home, "miniconda3"), Path.Combine(home, "anaconda3"), Path.Combine(home, "miniforge3"), Path.Combine(home, "mambaforge"),
+                Path.Combine(local, "miniconda3"), Path.Combine(local, "anaconda3"),
+                Path.Combine(programData, "miniconda3"), Path.Combine(programData, "anaconda3"),
+            })
+            {
+                AddDir(root);
+                AddChildren(Path.Combine(root, "envs"), 1);
+            }
+
+            // интерпретаторы, которыми управляет uv
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            AddChildren(Path.Combine(appData, "uv", "python"), 2);
+            AddChildren(Path.Combine(appData, "uv", "data", "python"), 2);
+            AddChildren(Path.Combine(local, "uv", "python"), 2);
+
+            foreach (var exe in PyLauncherPythons()) AddDir(Path.GetDirectoryName(exe));
+        }
+        else
+        {
+            foreach (var c in new[] { "/usr/bin", "/usr/local/bin", "/opt/conda/bin", "/usr/local/python/bin" }) AddDir(c);
+            var home = HomeDir;
+            AddChildren(Path.Combine(home, ".local", "share", "uv", "python"), 2);
+            AddChildren(Path.Combine(home, ".pyenv", "versions"), 2);
+            AddChildren(Path.Combine(home, "miniconda3", "envs"), 1);
+            AddChildren(Path.Combine(home, "miniforge3", "envs"), 1);
+            AddChildren("/opt/conda/envs", 1);
+        }
+
+        // python в PATH (включая WindowsApps: заглушка без Python отсеется при проверке версии)
         try
         {
             var envPath = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (var part in envPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (part.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase)) continue;
-                if (IsWindows)
-                {
-                    if (File.Exists(Path.Combine(part, "python.exe"))) candidates.Add(part);
-                }
-                else
-                {
-                    if (File.Exists(Path.Combine(part, "python3"))) candidates.Add(part);
-                }
-            }
+                AddDir(part);
         }
         catch { }
-        if (!IsWindows)
+
+        return candidates;
+    }
+
+    /// <summary>Интерпретаторы, зарегистрированные в py-launcher: «py -0p» печатает их пути.</summary>
+    private static IEnumerable<string> PyLauncherPythons()
+    {
+        if (!IsWindows) yield break;
+        var outp = RunCapture("py.exe", new[] { "-0p" }, 2500);
+        foreach (var raw in outp.Replace("\r", "").Split('\n'))
         {
-            foreach (var c in new[] { "/usr/bin", "/usr/local/bin", "/opt/conda/bin", "/usr/local/python/bin" })
-                if (File.Exists(Path.Combine(c, "python3"))) candidates.Add(c);
+            var m = Regex.Match(raw.Trim(), @"([A-Za-z]:\\.+?\.exe)(\s|$)");
+            if (m.Success && File.Exists(m.Groups[1].Value)) yield return m.Groups[1].Value;
         }
-        return candidates
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(d => System.Version.TryParse(Path.GetFileName(d).Replace("Python", "").Trim(), out var v) ? v : new System.Version(0, 0))
-            .FirstOrDefault();
+        if (outp.Trim().Length > 0) yield break;
+        // старый лаунчер без -0p: спросим путь у самого интерпретатора
+        var exe = RunCapture("py.exe", new[] { "-3", "-c", "import sys; print(sys.executable)" }, 4000).Trim();
+        if (exe.Length > 0 && File.Exists(exe)) yield return exe;
+    }
+
+    /// <summary>Запустить короткую команду и вернуть stdout+stderr; "" при ошибке или таймауте.</summary>
+    private static string RunCapture(string file, IEnumerable<string> args, int timeoutMs)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = file,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p == null) return "";
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (Task.WhenAll(stdout, stderr).Wait(timeoutMs))
+            {
+                try { p.WaitForExit(1000); } catch { }
+                return stdout.Result + stderr.Result;
+            }
+            try { p.Kill(true); } catch { }
+            return "";
+        }
+        catch { return ""; }
     }
 
     /// <summary>Версия Python из найденного интерпретатора ("3.12.4") или null.</summary>
@@ -146,20 +291,9 @@ public static class Platform
         {
             var exe = ResolvePythonExe(pythonDir);
             if (exe.Length == 0) return null;
-            var psi = new ProcessStartInfo
-            {
-                FileName = exe,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            psi.ArgumentList.Add("--version");
-            using var p = Process.Start(psi);
-            if (p == null) return null;
-            var text = (p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd()).Trim();
-            try { p.WaitForExit(3000); } catch { }
-            var m = Regex.Match(text, @"(\d+\.\d+(\.\d+)?)");
+            var text = RunCapture(exe, new[] { "--version" }, 3000).Trim();
+            var m = Regex.Match(text, @"Python\s+(\d+\.\d+(?:\.\d+)?)");
+            if (!m.Success) m = Regex.Match(text, @"(\d+\.\d+(?:\.\d+)?)");
             return m.Success ? m.Groups[1].Value : null;
         }
         catch { return null; }

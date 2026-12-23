@@ -26,6 +26,8 @@ public sealed class SetupWindow : Window
     private bool _autoStart;
     private bool _startAfter = true;
 
+    private enum CheckState { Work, Ok, Optional, Problem, Warning }
+
     private sealed class CheckRowUi
     {
         public string Key = "";
@@ -35,21 +37,28 @@ public sealed class SetupWindow : Window
         public TextBlock Status = null!;
         public StackPanel Actions = null!;
         public Border Root = null!;
+        public CheckState State = CheckState.Work;
+        public Action? Changed;
 
-        public void SetOk(string detail) { Dot.Fill = UiTheme.OkBrush; Status.Text = L.T("check.okStatus"); Status.Foreground = UiTheme.OkBrush; Detail.Text = detail; }
-        public void SetOptional(string detail) { Dot.Fill = UiTheme.Text3Brush; Status.Text = L.T("check.optionalStatus"); Status.Foreground = UiTheme.Text3Brush; Detail.Text = detail; }
+        public void SetOk(string detail) { State = CheckState.Ok; Dot.Fill = UiTheme.OkBrush; Status.Text = L.T("check.okStatus"); Status.Foreground = UiTheme.OkBrush; Detail.Text = detail; Changed?.Invoke(); }
+        public void SetOptional(string detail) { State = CheckState.Optional; Dot.Fill = UiTheme.Text3Brush; Status.Text = L.T("check.optionalStatus"); Status.Foreground = UiTheme.Text3Brush; Detail.Text = detail; Changed?.Invoke(); }
         public void SetProblem(string detail, bool warning = false)
         {
+            State = warning ? CheckState.Warning : CheckState.Problem;
             Dot.Fill = warning ? UiTheme.WarnBrush : UiTheme.ErrBrush;
             Status.Text = warning ? L.T("check.gpuWarnStatus") : L.T("check.needAction");
             Status.Foreground = warning ? UiTheme.WarnBrush : UiTheme.ErrBrush;
             Detail.Text = detail;
+            Changed?.Invoke();
         }
-        public void SetWork(string detail) { Dot.Fill = UiTheme.WarnBrush; Status.Text = "…"; Status.Foreground = UiTheme.WarnBrush; Detail.Text = detail; }
+        public void SetWork(string detail) { State = CheckState.Work; Dot.Fill = UiTheme.WarnBrush; Status.Text = "…"; Status.Foreground = UiTheme.WarnBrush; Detail.Text = detail; Changed?.Invoke(); }
     }
 
     private CheckRowUi _rowGpu = null!, _rowCuda = null!, _rowPython = null!, _rowPyDeps = null!, _rowFfmpeg = null!, _rowBasalt = null!, _rowModels = null!;
     private bool _checking, _installingDeps;
+    private Button? _btnNext;
+    private TextBlock? _navHint;
+    private bool _serverWasUp;
 
     public SetupWindow(TrayApp app)
     {
@@ -71,9 +80,22 @@ public sealed class SetupWindow : Window
 
         Closed += (_, _) =>
         {
+            _app.Server.Changed -= OnServerChanged;
             if (!_finished && !_app.IsExiting && _app.ActiveOwner == null) _app.ShowMain(PageId.Dashboard);
         };
+        _serverWasUp = app.Server.Snapshot.HttpUp;
+        _app.Server.Changed += OnServerChanged;
         Render();
+    }
+
+    /// <summary>Сервер успешно поднялся — перепроверяем компоненты (Python-окружение могло заработать/появиться).</summary>
+    private void OnServerChanged()
+    {
+        bool up = _app.Server.Snapshot.HttpUp;
+        bool cameUp = up && !_serverWasUp;
+        _serverWasUp = up;
+        if (cameUp && _step == 1)
+            Dispatcher.UIThread.Post(() => { if (_step == 1 && !_checking) _ = RunChecksAsync(); });
     }
 
     // ------------------------------------------------------------------ каркас
@@ -95,6 +117,8 @@ public sealed class SetupWindow : Window
             _ => L.T("setup.step4Hint"),
         };
 
+        _btnNext = null;
+        _navHint = null;
         var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(26, 20, 26, 20) };
 
         var head = new StackPanel { Spacing = 4 };
@@ -126,20 +150,57 @@ public sealed class SetupWindow : Window
         btnBack.IsVisible = _step > 0;
         Grid.SetColumn(btnBack, 0);
         nav.Children.Add(btnBack);
-        var btnCancel = Ui.Btn(L.T("setup.cancel"), "btn", Close);
-        Grid.SetColumn(btnCancel, 1);
-        btnCancel.HorizontalAlignment = HorizontalAlignment.Center;
-        nav.Children.Add(btnCancel);
+        // закрытие — крестиком в заголовке окна; отдельная кнопка Close не нужна
+        _navHint = Ui.Small("", wrap: true);
+        _navHint.HorizontalAlignment = HorizontalAlignment.Center;
+        _navHint.VerticalAlignment = VerticalAlignment.Center;
+        _navHint.TextAlignment = TextAlignment.Center;
+        _navHint.Margin = new Thickness(10, 0);
+        Grid.SetColumn(_navHint, 1);
+        nav.Children.Add(_navHint);
         if (_step < 3)
-            nav.Children.Add(Place(Ui.PrimaryBtn(L.T("setup.next"), OnNext, 130), 2));
+        {
+            _btnNext = Ui.PrimaryBtn(L.T("setup.next"), OnNext, 130);
+            nav.Children.Add(Place(_btnNext, 2));
+        }
         else
             nav.Children.Add(Place(Ui.PrimaryBtn(L.T("setup.finish"), OnFinish, 130), 2));
         Grid.SetRow(nav, 2);
         root.Children.Add(nav);
 
         Content = root;
+        UpdateNav();
 
         if (_step == 1) _ = RunChecksAsync();
+    }
+
+    /// <summary>Блокирует «Далее», пока проверки/поля текущего шага не пройдены, и показывает подсказку почему.</summary>
+    private void UpdateNav()
+    {
+        if (_btnNext == null) return;
+        bool blocked = false;
+        string hint = "";
+        switch (_step)
+        {
+            case 1:
+            {
+                bool working = _checking || AllRows().Any(r => r.State == CheckState.Work);
+                bool hasProblem = AllRows().Any(r => r.State == CheckState.Problem);
+                blocked = working || hasProblem;
+                if (!working && hasProblem) hint = L.T("setup.needFix");
+                break;
+            }
+            case 2:
+            {
+                bool portOk = int.TryParse((_port ?? "").Trim(), out var p) && p >= 1 && p <= 65535;
+                bool modelsOk = !string.IsNullOrWhiteSpace(_modelsDir);
+                blocked = !portOk || !modelsOk;
+                hint = !portOk ? L.T("setup.portInvalid") : !modelsOk ? L.T("setup.modelsRequired") : "";
+                break;
+            }
+        }
+        _btnNext.IsEnabled = !blocked;
+        if (_navHint != null) _navHint.Text = hint;
     }
 
     private static Control Place(Control c, int col)
@@ -237,7 +298,7 @@ public sealed class SetupWindow : Window
 
     private CheckRowUi MakeCheckRow(string key)
     {
-        var row = new CheckRowUi { Key = key };
+        var row = new CheckRowUi { Key = key, Changed = UpdateNav };
         row.Dot = new AEllipse { Width = 10, Height = 10, Fill = UiTheme.Text3Brush, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 10, 0) };
         var textCol = new StackPanel { Spacing = 2 };
         row.Title = Ui.Text(L.T(key), size: 14, weight: FontWeight.SemiBold);
@@ -305,33 +366,7 @@ public sealed class SetupWindow : Window
             CheckCuda();
 
             // --- Python (Basalt-RTX40 требует 3.12+) ---
-            var pyDir = Platform.PythonExists(_pythonDir) ? _pythonDir : Platform.DetectPythonDir() ?? "";
-            var pyVer = pyDir.Length > 0 ? Platform.GetPythonVersion(pyDir) : null;
-            if (pyVer != null && !Platform.IsPython312Plus(pyVer))
-            {
-                // возможно, в системе есть другой, более новый Python
-                var alt = Platform.DetectPythonDir() ?? "";
-                if (alt.Length > 0 && !string.Equals(alt, pyDir, StringComparison.OrdinalIgnoreCase))
-                {
-                    var altVer = Platform.GetPythonVersion(alt);
-                    if (altVer != null && Platform.IsPython312Plus(altVer)) { pyDir = alt; pyVer = altVer; }
-                }
-            }
-            if (pyVer != null && Platform.IsPython312Plus(pyVer))
-            {
-                _pythonDir = pyDir;
-                _rowPython.SetOk(L.T("check.pythonOk", pyVer, pyDir));
-            }
-            else if (pyVer != null)
-            {
-                _rowPython.SetProblem(L.T("check.pythonOld", pyVer));
-                AddPythonInstallActions(_rowPython);
-            }
-            else
-            {
-                _rowPython.SetProblem(L.T("check.pythonMissing"));
-                AddPythonInstallActions(_rowPython);
-            }
+            await CheckPythonAsync();
 
             // --- Basalt ---
             await CheckBasaltAsync();
@@ -348,6 +383,7 @@ public sealed class SetupWindow : Window
         finally
         {
             _checking = false;
+            UpdateNav();
         }
     }
 
@@ -355,6 +391,88 @@ public sealed class SetupWindow : Window
 
     /// <summary>Basalt-RTX40 рассчитан на RTX 40-серию (Ada, sm_89): RTX 4060…4090, RTX 4000 Ada и т.п.</summary>
     private static bool IsRtx40Gpu(string name) => Regex.IsMatch(name, @"\bRTX\s*40\d\d\b", RegexOptions.IgnoreCase);
+
+    // ------------------------------------------------------------------ Python
+
+    /// <summary>
+    /// Проверяет Python: сначала .venv сервера (реальный рантайм, даже если системный Python не найден
+    /// в типовых местах), затем широкий автопоиск (PATH, py-launcher, Store, conda, uv).
+    /// </summary>
+    private async Task CheckPythonAsync()
+    {
+        _rowPython.Actions.Children.Clear();
+
+        var srv = _app.Settings.ServerDir;
+        if (PythonEnv.HasVenv(srv))
+        {
+            var venvPy = PythonEnv.VenvPython(srv);
+            var vv = await Task.Run(() => Platform.GetPythonVersion(venvPy));
+            if (vv != null && Platform.IsPython312Plus(vv))
+            {
+                _rowPython.SetOk(L.T("check.pythonOkVenv", vv, PythonEnv.VenvDir(srv)));
+                AddPythonOverrideAction();
+                return;
+            }
+        }
+
+        var best = await Task.Run(() => Platform.DetectPythonBest(_pythonDir));
+        if (best.Dir.Length > 0 && Platform.IsPython312Plus(best.Version))
+        {
+            _pythonDir = best.Dir;
+            _rowPython.SetOk(L.T("check.pythonOk", best.Version, best.Dir));
+        }
+        else if (best.Dir.Length > 0)
+        {
+            _rowPython.SetProblem(L.T("check.pythonOld", best.Version));
+            AddPythonInstallActions(_rowPython);
+        }
+        else
+        {
+            _rowPython.SetProblem(L.T("check.pythonMissing"));
+            AddPythonInstallActions(_rowPython);
+        }
+        AddPythonOverrideAction();
+    }
+
+    /// <summary>Ручной выбор интерпретатора — обходит ложные срабатывания автопоиска.</summary>
+    private void AddPythonOverrideAction()
+    {
+        _rowPython.Actions.Children.Add(Ui.LinkBtn(L.T("check.pythonPick"), async () => await PickPythonAsync()));
+    }
+
+    private async Task PickPythonAsync()
+    {
+        IReadOnlyList<IStorageFile> files;
+        try
+        {
+            files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = L.T("check.pythonPick"),
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Python")
+                    {
+                        Patterns = Platform.IsWindows ? new[] { "python.exe", "python3*.exe" } : new[] { "python3*", "python" },
+                    },
+                },
+            });
+        }
+        catch { return; }
+        if (files.Count == 0) return;
+        var path = files[0].TryGetLocalPath() ?? files[0].Path.LocalPath;
+        var ver = await Task.Run(() => Platform.GetPythonVersion(path));
+        if (ver == null || !Platform.IsPython312Plus(ver))
+        {
+            await MsgBox.InfoAsync(this, "Pai Basalt Tray", L.T("check.pythonBadPick", ver ?? path));
+            return;
+        }
+        _pythonDir = Path.GetDirectoryName(path) ?? path;
+        _app.Settings.PythonPath = _pythonDir;
+        _app.Settings.Save();
+        await CheckPythonAsync();
+        _ = CheckPythonDepsAsync();
+    }
 
     // ------------------------------------------------------------------ CUDA 13 (cuBLAS)
 
@@ -433,6 +551,7 @@ public sealed class SetupWindow : Window
                 _rowPyDeps.Actions.Children.Add(Ui.Btn(L.T("check.pydepsInstall"), "btn", async () => await InstallPythonDepsAsync()));
                 return;
             }
+            await CheckPythonAsync();
             await CheckPythonDepsAsync();
         }
         finally { _installingDeps = false; }
@@ -510,6 +629,13 @@ public sealed class SetupWindow : Window
         catch { return null; }
     }
 
+    private void SetBasaltOk(string dir)
+    {
+        _rowBasalt.Actions.Children.Clear();
+        _rowBasalt.SetOk(L.T("check.basaltOk", AppSettings.DetectVersion(dir), dir));
+        _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () => await ChangeServerFolderAsync(mustBeServer: true)));
+    }
+
     private async Task CheckBasaltAsync()
     {
         _rowBasalt.Actions.Children.Clear();
@@ -526,18 +652,53 @@ public sealed class SetupWindow : Window
         }
         if (dir.Length > 0 && File.Exists(Platform.BasaltExePath(dir)))
         {
-            _rowBasalt.SetOk(L.T("check.basaltOk", _app.Settings.Version, dir));
+            SetBasaltOk(dir);
             return;
         }
         _rowBasalt.SetProblem(L.T("check.basaltMissing") + "\n" + L.T("setup.installTo", _installParent));
         _rowBasalt.Actions.Children.Add(Ui.PrimaryBtn(L.T("check.basaltDownload"), async () => await DownloadBasaltAsync()));
-        _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () =>
+        _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () => await ChangeServerFolderAsync(mustBeServer: false)));
+    }
+
+    /// <summary>
+    /// «Изменить папку…»: выбранная папка сразу проверяется на сервер (bin/basalt[.exe]) и, если подходит,
+    /// становится папкой сервера без перезапуска мастера. При mustBeServer — не-серверная папка отклоняется.
+    /// </summary>
+    private async Task ChangeServerFolderAsync(bool mustBeServer)
+    {
+        var start = _app.Settings.ServerDir;
+        if (string.IsNullOrEmpty(start) || !Directory.Exists(start)) start = _installParent;
+        var p = await PickFolderAsync(start);
+        if (p == null) return;
+        var srv = Platform.ResolveServerFolder(p);
+        if (srv == null)
         {
-            var p = await PickFolderAsync(_installParent);
-            if (p == null) return;
+            if (mustBeServer)
+            {
+                await MsgBox.InfoAsync(this, "Pai Basalt Tray", L.T("check.basaltNotHere", p));
+                return;
+            }
+            // сервера ещё нет — выбранная папка становится папкой установки
             _installParent = p;
             await CheckBasaltAsync();
-        }));
+            return;
+        }
+        await UseServerDirAsync(srv);
+    }
+
+    /// <summary>Сделать папку сервера текущей и сразу перепроверить всё, что от неё зависит.</summary>
+    private async Task UseServerDirAsync(string dir)
+    {
+        _app.Settings.ServerDir = dir;
+        _app.Settings.Save();
+        _app.ReloadConfig();
+        _port = _app.Config.Port.ToString();
+        SetBasaltOk(dir);
+        CheckCuda();
+        await CheckPythonAsync();
+        await CheckPythonDepsAsync();
+        await CheckFfmpegAsync();
+        UpdateNav();
     }
 
     private async Task DownloadBasaltAsync()
@@ -558,7 +719,12 @@ public sealed class SetupWindow : Window
             _app.Settings.ServerDir = newDir;
             _app.Settings.Save();
             _app.ReloadConfig();
+            _port = _app.Config.Port.ToString();
+            _rowBasalt.Actions.Children.Clear();
             _rowBasalt.SetOk(L.T("check.basaltDone", newDir));
+            _rowBasalt.Actions.Children.Add(Ui.LinkBtn(L.T("setup.changeFolder"), async () => await ChangeServerFolderAsync(mustBeServer: true)));
+            CheckCuda();
+            _ = CheckPythonAsync();
             _ = CheckPythonDepsAsync();
             _ = CheckFfmpegAsync();
         }
@@ -646,7 +812,7 @@ public sealed class SetupWindow : Window
         var stack = new StackPanel { Spacing = 10 };
 
         var inModels = Ui.Input(_modelsDir);
-        inModels.TextChanged += (_, _) => _modelsDir = inModels.Text ?? "";
+        inModels.TextChanged += (_, _) => { _modelsDir = inModels.Text ?? ""; UpdateNav(); };
         var browseModels = Ui.Btn(L.T("setup.chooseFolder"), "btn", async () =>
         {
             var p = await PickFolderAsync(_modelsDir);
@@ -658,7 +824,7 @@ public sealed class SetupWindow : Window
         var autoPython = Ui.Btn(L.T("set.paths.auto"), "btn", () => { inPython.Text = Platform.DetectPythonDir() ?? ""; });
 
         var inPort = Ui.Input(_port);
-        inPort.TextChanged += (_, _) => _port = inPort.Text ?? "";
+        inPort.TextChanged += (_, _) => { _port = inPort.Text ?? ""; UpdateNav(); };
         inPort.Width = 120;
         inPort.HorizontalAlignment = HorizontalAlignment.Left;
 
@@ -695,11 +861,44 @@ public sealed class SetupWindow : Window
         var card = new StackPanel { Spacing = 8 };
         card.Children.Add(Ui.Text("✓ " + L.T("setup.step4"), size: 18, weight: FontWeight.Bold, fg: UiTheme.OkBrush));
         card.Children.Add(Ui.Text(L.T("setup.doneText"), size: 13.5, fg: UiTheme.Text2Brush, wrap: true));
-        var serverDir = _app.Settings.ServerDir;
-        var info = Ui.Small("", wrap: true);
-        info.Text = (string.IsNullOrEmpty(serverDir) ? L.T("check.basaltMissing") : serverDir) + "\n" + L.T("set.paths.modelsDir") + ": " + _modelsDir;
-        card.Children.Add(info);
+        card.Children.Add(Ui.Text(L.T("setup.summary"), size: 12.5, weight: FontWeight.SemiBold, fg: UiTheme.Text3Brush));
+        card.Children.Add(BuildSummaryGrid());
         stack.Children.Add(Ui.CardRaw(card));
         return stack;
+    }
+
+    /// <summary>Краткая сводка итоговой конфигурации: сервер, папки, найденный рантайм.</summary>
+    private Control BuildSummaryGrid()
+    {
+        var serverDir = _app.Settings.ServerDir;
+        bool hasServer = !string.IsNullOrEmpty(serverDir) && File.Exists(Platform.BasaltExePath(serverDir));
+        var serverText = hasServer ? L.T("check.basaltOk", AppSettings.DetectVersion(serverDir), serverDir) : L.T("check.basaltMissing");
+        var pyText = string.IsNullOrWhiteSpace(_rowPython.Detail.Text) ? "—" : _rowPython.Detail.Text;
+        var ffmpegText = string.IsNullOrWhiteSpace(_rowFfmpeg.Detail.Text) ? "—" : _rowFfmpeg.Detail.Text;
+        var rows = new List<(string Label, string Value)>
+        {
+            (L.T("check.basalt"), serverText),
+            (L.T("set.paths.modelsDir"), string.IsNullOrWhiteSpace(_modelsDir) ? "—" : _modelsDir),
+            (L.T("check.python"), pyText),
+            (L.T("set.srv.port"), string.IsNullOrWhiteSpace(_port) ? "—" : _port),
+            (L.T("check.ffmpeg"), ffmpegText),
+            (L.T("set.gen.autostart"), _autoStart ? L.T("common.yes") : L.T("common.no")),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        for (int i = 0; i < rows.Count; i++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var label = Ui.Text(rows[i].Label, size: 12.5, fg: UiTheme.Text3Brush);
+            label.Margin = new Thickness(0, 0, 14, 4);
+            label.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetRow(label, i);
+            grid.Children.Add(label);
+            var value = Ui.Text(rows[i].Value, size: 12.5, fg: UiTheme.Text2Brush, wrap: true);
+            value.Margin = new Thickness(0, 0, 0, 4);
+            Grid.SetColumn(value, 1);
+            Grid.SetRow(value, i);
+            grid.Children.Add(value);
+        }
+        return grid;
     }
 }
