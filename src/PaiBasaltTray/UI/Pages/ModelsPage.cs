@@ -413,6 +413,18 @@ public sealed class ModelsPage : PageBase
         entry.ReasoningEffort = result.ReasoningEffort;
         entry.ExpertCache = result.ExpertCache;
         entry.Spec = result.Spec;
+        entry.Temperature = result.Temperature;
+        entry.TopP = result.TopP;
+        entry.TopK = result.TopK;
+        entry.MinP = result.MinP;
+        entry.PresencePenalty = result.PresencePenalty;
+        entry.FrequencyPenalty = result.FrequencyPenalty;
+        entry.RepetitionPenalty = result.RepetitionPenalty;
+        entry.PenaltyLastN = result.PenaltyLastN;
+        entry.Seed = result.Seed;
+        entry.ThinkingLoopTokens = result.ThinkingLoopTokens;
+        entry.ThinkingCycleTokens = result.ThinkingCycleTokens;
+        entry.ThinkingMaxCodeblocks = result.ThinkingMaxCodeblocks;
         try
         {
             App.Config.Save();

@@ -39,6 +39,16 @@ public static class J
         if (v.TryGetValue<bool>(out var b)) return b;
         return null;
     }
+
+    public static long? L(JsonNode? n)
+    {
+        if (n is not JsonValue v) return null;
+        if (v.TryGetValue<long>(out var l)) return l;
+        if (v.TryGetValue<int>(out var i)) return i;
+        if (v.TryGetValue<double>(out var d)) return (long)Math.Round(d);
+        if (v.TryGetValue<string>(out var s) && long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var p)) return p;
+        return null;
+    }
 }
 
 /// <summary>Одна запись модели в basalt_config.json (обёртка над узлом, сохраняет незнакомые ключи).</summary>
@@ -71,6 +81,38 @@ public sealed class ModelEntry
     public string Kv { get => J.S(Node["kv"]) ?? ""; set => SetOrRemove("kv", value); }
     public string Vision { get => J.S(Node["vision"]) ?? ""; set => SetOrRemove("vision", value); }
     public string ReasoningEffort { get => J.S(Node["reasoning-effort"]) ?? ""; set => SetOrRemove("reasoning-effort", value); }
+
+    // ---------- сэмплинг и защита от зацикливания (null — ключа нет, действует значение из файла модели) ----------
+    public double? Temperature { get => J.D(Node["temperature"]); set => SetNum("temperature", value); }
+    public double? TopP { get => J.D(Node["top-p"]); set => SetNum("top-p", value); }
+    public int? TopK { get => J.I(Node["top-k"]); set => SetInt("top-k", value); }
+    public double? MinP { get => J.D(Node["min-p"]); set => SetNum("min-p", value); }
+    public double? PresencePenalty { get => J.D(Node["presence-penalty"]); set => SetNum("presence-penalty", value); }
+    public double? FrequencyPenalty { get => J.D(Node["frequency-penalty"]); set => SetNum("frequency-penalty", value); }
+    public double? RepetitionPenalty { get => J.D(Node["repetition-penalty"]); set => SetNum("repetition-penalty", value); }
+    public int? PenaltyLastN { get => J.I(Node["penalty-last-n"]); set => SetInt("penalty-last-n", value); }
+    public long? Seed { get => J.L(Node["seed"]); set => SetLong("seed", value); }
+    public int? ThinkingLoopTokens { get => J.I(Node["thinking-loop-tokens"]); set => SetInt("thinking-loop-tokens", value); }
+    public int? ThinkingCycleTokens { get => J.I(Node["thinking-cycle-tokens"]); set => SetInt("thinking-cycle-tokens", value); }
+    public int? ThinkingMaxCodeblocks { get => J.I(Node["thinking-max-codeblocks"]); set => SetInt("thinking-max-codeblocks", value); }
+
+    private void SetLong(string key, long? value)
+    {
+        if (value is long v) Node[key] = v;
+        else Node.Remove(key);
+    }
+
+    private void SetNum(string key, double? value)
+    {
+        if (value is double v && double.IsFinite(v)) Node[key] = Math.Round(v, 6);
+        else Node.Remove(key);
+    }
+
+    private void SetInt(string key, int? value)
+    {
+        if (value is int v) Node[key] = v;
+        else Node.Remove(key);
+    }
 
     public int? MaxContext
     {
